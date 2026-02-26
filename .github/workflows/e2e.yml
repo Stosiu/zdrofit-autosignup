@@ -1,0 +1,48 @@
+name: E2E Tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (find classes without booking)'
+        required: false
+        default: 'true'
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+  schedule:
+    # Run daily at 6:00 AM UTC (adjust as needed)
+    - cron: '0 6 * * *'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run E2E tests
+        env:
+          # Auth: Use tokens (preferred) or credentials
+          ZDROFIT_BEARER_TOKEN: ${{ secrets.ZDROFIT_BEARER_TOKEN }}
+          ZDROFIT_COOKIE_TOKEN: ${{ secrets.ZDROFIT_COOKIE_TOKEN }}
+          ZDROFIT_EMAIL: ${{ secrets.ZDROFIT_EMAIL }}
+          ZDROFIT_PASSWORD: ${{ secrets.ZDROFIT_PASSWORD }}
+          # Search config
+          ZDROFIT_CLUB_ID: ${{ secrets.ZDROFIT_CLUB_ID }}
+          ZDROFIT_CLASS_NAME: ${{ secrets.ZDROFIT_CLASS_NAME }}
+          ZDROFIT_MIN_HOUR: ${{ secrets.ZDROFIT_MIN_HOUR }}
+          ZDROFIT_MAX_HOUR: ${{ secrets.ZDROFIT_MAX_HOUR }}
+          # Dry run (from input or default to false for scheduled runs)
+          ZDROFIT_DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+        run: npm test

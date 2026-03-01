@@ -78,13 +78,8 @@ async function main() {
 
               const available = classItem.BookingIndicator?.Available ?? 0;
               const limit = classItem.BookingIndicator?.Limit ?? 0;
-              const canBook = available > 0 || classItem.Status === 'Bookable' || classItem.Status === 'Awaitable';
-
-              const isUnexpected = available > 0 && classItem.Status !== 'Bookable' && classItem.Status !== 'Awaitable';
-              if (isUnexpected) {
-                console.log(`  !! ${classItem.Name} (${classItem.Id}) @ ${timeStr} — ${classItem.Status} but ${available} spots open:`);
-                console.log(JSON.stringify(classItem, null, 2));
-              }
+              const tooSoon = classItem.Status === 'Unavailable' && classItem.StatusReason === 'Too soon to book';
+              const canBook = !tooSoon && (available > 0 || classItem.Status === 'Bookable' || classItem.Status === 'Awaitable');
 
               if (canBook) {
                 const action = classItem.Status === 'Awaitable' ? 'WAITLIST' : 'BOOKABLE';

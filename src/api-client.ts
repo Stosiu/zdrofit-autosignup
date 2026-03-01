@@ -158,8 +158,9 @@ export class ZdrofitApiClient {
     const result: BookClassResponse = await response.json();
 
     if (!response.ok || result.Errors?.length) {
+      const errorMessages = result.Errors?.map((e) => `${e.Code}: ${e.Message}`).join(', ');
       throw new BookingError(
-        result.Message || result.Errors?.join(', ') || response.statusText,
+        result.Message || errorMessages || response.statusText,
         response.status,
         result,
       );

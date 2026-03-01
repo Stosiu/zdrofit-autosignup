@@ -83,10 +83,18 @@ export interface BookClassRequest {
   clubId: string;
 }
 
+export interface BookClassErrorDetail {
+  Message: string;
+  Property: string | null;
+  Code: string;
+  NestedBusinessErrors: unknown[];
+  Data: unknown;
+}
+
 export interface BookClassResponse {
   Status: string;
   Message?: string;
-  Errors?: string[];
+  Errors?: BookClassErrorDetail[];
 }
 
 export class BookingError extends Error {

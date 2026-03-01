@@ -144,7 +144,7 @@ describe('findMatchingClasses', () => {
 
 describe('BookingError', () => {
   it('includes status and body', () => {
-    const body = { Status: 'Error', Message: 'Class full', Errors: ['No spots'] };
+    const body = { Status: 'Error', Message: 'Class full', Errors: [{ Message: 'No spots', Property: null, Code: 'NoSpots', NestedBusinessErrors: [], Data: null }] };
     const err = new BookingError('Class full', 400, body);
 
     expect(err).toBeInstanceOf(Error);
@@ -354,7 +354,7 @@ describe('ZdrofitApiClient bookClass', () => {
         ok: false,
         status: 422,
         statusText: 'Unprocessable Entity',
-        body: { Status: 'Error', Message: 'Cannot book this class', Errors: ['Registration not open'] },
+        body: { Status: 'Error', Message: 'Cannot book this class', Errors: [{ Message: 'Registration not open', Property: null, Code: 'RegistrationClosed', NestedBusinessErrors: [], Data: null }] },
       }),
     );
 
@@ -366,7 +366,7 @@ describe('ZdrofitApiClient bookClass', () => {
       const bookingErr = err as BookingError;
       expect(bookingErr.status).toBe(422);
       expect(bookingErr.body.Message).toBe('Cannot book this class');
-      expect(bookingErr.body.Errors).toEqual(['Registration not open']);
+      expect(bookingErr.body.Errors?.[0].Code).toBe('RegistrationClosed');
     }
   });
 
@@ -378,7 +378,7 @@ describe('ZdrofitApiClient bookClass', () => {
       mockFetchResponse({
         ok: true,
         status: 200,
-        body: { Status: 'Error', Errors: ['Already booked'] },
+        body: { Status: 'Error', Errors: [{ Message: 'Already booked', Property: null, Code: 'AlreadyBooked', NestedBusinessErrors: [], Data: null }] },
       }),
     );
 
@@ -387,7 +387,7 @@ describe('ZdrofitApiClient bookClass', () => {
       expect.unreachable('should have thrown');
     } catch (err) {
       expect(err).toBeInstanceOf(BookingError);
-      expect((err as BookingError).message).toBe('Already booked');
+      expect((err as BookingError).message).toBe('AlreadyBooked: Already booked');
     }
   });
 

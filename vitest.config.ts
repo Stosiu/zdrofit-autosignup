@@ -5,5 +5,9 @@ export default defineConfig({
     globals: true,
     testTimeout: 30000,
     hookTimeout: 30000,
+    coverage: {
+      provider: 'v8',
+      include: ['src/api-client.ts', 'src/config.ts', 'src/types.ts'],
+    },
   },
 });

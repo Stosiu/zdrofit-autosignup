@@ -6,6 +6,8 @@
   "scripts": {
     "book": "tsx src/book.ts",
     "book:dry": "ZDROFIT_DRY_RUN=true tsx src/book.ts",
+    "book:poll": "tsx src/poll-and-book.ts",
+    "book:watch": "tsx src/book-watch.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"
@@ -15,6 +17,7 @@
   "license": "ISC",
   "devDependencies": {
     "@types/node": "^25.0.10",
+    "@vitest/coverage-v8": "^4.0.18",
     "dotenv": "^17.2.3",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",

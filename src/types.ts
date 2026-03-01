@@ -88,3 +88,14 @@ export interface BookClassResponse {
   Message?: string;
   Errors?: string[];
 }
+
+export class BookingError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly body: BookClassResponse,
+  ) {
+    super(message);
+    this.name = 'BookingError';
+  }
+}

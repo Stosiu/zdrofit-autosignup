@@ -1,11 +1,12 @@
-import type {
-  LoginRequest,
-  LoginResponse,
-  Club,
-  WeeklyClassesRequest,
-  WeeklyClassesResponse,
-  ClassItem,
-  BookClassResponse,
+import {
+  BookingError,
+  type LoginRequest,
+  type LoginResponse,
+  type Club,
+  type WeeklyClassesRequest,
+  type WeeklyClassesResponse,
+  type ClassItem,
+  type BookClassResponse,
 } from './types.js';
 import type { ClassSearchConfig, AuthConfig } from './config.js';
 
@@ -157,8 +158,10 @@ export class ZdrofitApiClient {
     const result: BookClassResponse = await response.json();
 
     if (!response.ok || result.Errors?.length) {
-      throw new Error(
-        `Failed to book class: ${result.Message || result.Errors?.join(', ') || response.statusText}`
+      throw new BookingError(
+        result.Message || result.Errors?.join(', ') || response.statusText,
+        response.status,
+        result,
       );
     }
 

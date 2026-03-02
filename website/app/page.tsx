@@ -52,27 +52,14 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Demo video */}
-      <section className="relative z-10 px-6 pb-32">
-        <div className="mx-auto max-w-3xl">
-          <div
-            className="fade-in-up rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] overflow-hidden"
-            style={{ animationDelay: '0.5s' }}
-          >
-            <div className="flex items-center gap-2 px-4 py-3 border-b border-[var(--color-border)]">
-              <span className="w-3 h-3 rounded-full bg-[#ff5f57]" />
-              <span className="w-3 h-3 rounded-full bg-[#febc2e]" />
-              <span className="w-3 h-3 rounded-full bg-[#28c840]" />
-              <span className="ml-3 text-xs text-[var(--color-text-muted)]">zdrofit-autosignup</span>
-            </div>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="https://cdn.stosiu.dev/zdrofit-autosignup/demo.gif"
-              alt="zdrofit-autosignup demo — logging in, browsing classes, and booking automatically"
-              className="w-full"
-            />
-          </div>
-        </div>
+      {/* Demo */}
+      <section className="relative z-10 mx-auto max-w-3xl pb-32">
+        <img
+          src="https://cdn.stosiu.dev/zdrofit-autosignup/demo.gif"
+          alt="zdrofit-autosignup demo"
+          className="fade-in-up block w-full"
+          style={{ animationDelay: '0.5s' }}
+        />
       </section>
 
       {/* Features */}

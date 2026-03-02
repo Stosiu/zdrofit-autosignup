@@ -35,6 +35,7 @@ type MockedCallbacks = { [K in keyof BookingCallbacks]: BookingCallbacks[K] & Re
 function mockCallbacks(): MockedCallbacks {
   return {
     onBookableNow: vi.fn<BookingCallbacks['onBookableNow']>(),
+    onAlreadyBooked: vi.fn<BookingCallbacks['onAlreadyBooked']>(),
     onWaitingStart: vi.fn<BookingCallbacks['onWaitingStart']>(),
     onCountdownTick: vi.fn<BookingCallbacks['onCountdownTick']>(),
     onRapidFireStart: vi.fn<BookingCallbacks['onRapidFireStart']>(),
@@ -69,6 +70,24 @@ describe('scheduleAndBook', () => {
 
       expect(callbacks.onBookableNow).toHaveBeenCalledOnce();
       expect(callbacks.onBooked).toHaveBeenCalledWith(1, 'Success');
+    });
+
+    it('returns AlreadyBooked when class was already booked', async () => {
+      const bookClass = vi.fn().mockRejectedValue(
+        new BookingError('AlreadyBooked: Already booked', 422, {
+          Status: 'Error',
+          Errors: [{ Message: 'Already booked', Property: null, Code: 'AlreadyBooked', NestedBusinessErrors: [], Data: null }],
+        }),
+      );
+      const client = mockClient({ bookClass });
+      const callbacks = mockCallbacks();
+      const classItem = makeClass({ Status: 'Bookable' });
+
+      const result = await scheduleAndBook(client, classItem, 141, 6, callbacks);
+
+      expect(result.status).toBe('AlreadyBooked');
+      expect(callbacks.onAlreadyBooked).toHaveBeenCalledOnce();
+      expect(callbacks.onBooked).not.toHaveBeenCalled();
     });
 
     it('does not enter waiting phase for bookable classes', async () => {
@@ -128,6 +147,26 @@ describe('scheduleAndBook', () => {
       await scheduleAndBook(client, classItem, 141, 6, callbacks);
 
       expect(callbacks.onAttempt).toHaveBeenCalledWith(1, 'Registration closed');
+    });
+
+    it('stops rapid-fire when AlreadyBooked is returned', async () => {
+      const pastDate = new Date(Date.now() - 60_000).toISOString();
+      const classItem = makeClass({ Status: 'Unavailable', StartTime: pastDate });
+      const bookClass = vi.fn()
+        .mockRejectedValueOnce(new BookingError('Too early', 422, { Status: 'Error' }))
+        .mockRejectedValueOnce(new BookingError('AlreadyBooked: Already booked', 422, {
+          Status: 'Error',
+          Errors: [{ Message: 'Already booked', Property: null, Code: 'AlreadyBooked', NestedBusinessErrors: [], Data: null }],
+        }));
+      const client = mockClient({ bookClass });
+      const callbacks = mockCallbacks();
+
+      const result = await scheduleAndBook(client, classItem, 141, 6, callbacks);
+
+      expect(result.status).toBe('AlreadyBooked');
+      expect(bookClass).toHaveBeenCalledTimes(2);
+      expect(callbacks.onAlreadyBooked).toHaveBeenCalledOnce();
+      expect(callbacks.onBooked).not.toHaveBeenCalled();
     });
 
     it('handles non-BookingError exceptions', async () => {

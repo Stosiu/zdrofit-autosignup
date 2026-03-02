@@ -126,6 +126,9 @@ const bookingCallbacks: BookingCallbacks = {
   onBookableNow() {
     console.log('Class is bookable now. Booking...');
   },
+  onAlreadyBooked() {
+    console.log(log.warn('\nYou have already booked this class.'));
+  },
   onWaitingStart(opensAt, countdown, openHour) {
     console.log(`Booking opens at ${log.info(opensAt)} (${openHour}:00 Warsaw time on class date)`);
     console.log(`Waiting ${countdown}...\n`);
@@ -300,6 +303,10 @@ async function main() {
     console.log(`\nSelected: ${log.className(chosen.Name)} — ${dateStr} ${timeStr} [${chosen.Status}]\n`);
 
     const result = await scheduleAndBook(client, chosen, clubId, DEFAULT_OPEN_HOUR, bookingCallbacks);
+
+    if (result.status === 'AlreadyBooked') {
+      continue;
+    }
 
     displayBookingSuccess({
       className: chosen.Name,

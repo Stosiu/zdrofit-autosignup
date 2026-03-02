@@ -6,8 +6,13 @@ import { getWarsawOpeningTimeUTC, sleep, formatCountdown } from './time.js';
 const POLL_TIMEOUT_MS = 3 * 60 * 1000;
 const RAPID_FIRE_INTERVAL_MS = 500;
 
+function isAlreadyBooked(err: unknown): boolean {
+  return err instanceof BookingError && err.body.Errors?.some((e) => e.Code === 'AlreadyBooked') === true;
+}
+
 export interface BookingCallbacks {
   onBookableNow(): void;
+  onAlreadyBooked(): void;
   onWaitingStart(opensAt: string, countdown: string, openHour: number): void;
   onCountdownTick(remaining: string, phase: 'idle' | 'approaching'): void;
   onRapidFireStart(): void;
@@ -36,9 +41,17 @@ export async function scheduleAndBook(
 
   if (classItem.Status === 'Bookable' || classItem.Status === 'Awaitable') {
     callbacks.onBookableNow();
-    const result = await client.bookClass(classItem.Id, clubId);
-    callbacks.onBooked(1, result.Status);
-    return { attempt: 1, status: result.Status, durationMs: Date.now() - startTime };
+    try {
+      const result = await client.bookClass(classItem.Id, clubId);
+      callbacks.onBooked(1, result.Status);
+      return { attempt: 1, status: result.Status, durationMs: Date.now() - startTime };
+    } catch (err) {
+      if (isAlreadyBooked(err)) {
+        callbacks.onAlreadyBooked();
+        return { attempt: 1, status: 'AlreadyBooked', durationMs: Date.now() - startTime };
+      }
+      throw err;
+    }
   }
 
   const msUntilOpen = bookingOpensAt.getTime() - now.getTime();
@@ -76,6 +89,10 @@ export async function scheduleAndBook(
       callbacks.onBooked(attempt, result.Status);
       return { attempt, status: result.Status, durationMs: Date.now() - startTime };
     } catch (err) {
+      if (isAlreadyBooked(err)) {
+        callbacks.onAlreadyBooked();
+        return { attempt, status: 'AlreadyBooked', durationMs: Date.now() - startTime };
+      }
       const msg = err instanceof BookingError ? err.message : String(err);
       if (attempt <= 5 || attempt % 10 === 0) {
         callbacks.onAttempt(attempt, msg);

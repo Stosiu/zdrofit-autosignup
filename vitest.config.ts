@@ -7,7 +7,7 @@ export default defineConfig({
     hookTimeout: 30000,
     coverage: {
       provider: 'v8',
-      include: ['src/api-client.ts', 'src/config.ts', 'src/types.ts'],
+      include: ['src/api-client.ts', 'src/config.ts', 'src/types.ts', 'src/services/*.ts'],
     },
   },
 });

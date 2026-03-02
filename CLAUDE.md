@@ -45,6 +45,21 @@ Business logic lives in `src/services/` as plain functions, decoupled from termi
 - `npx vitest run src/unit.test.ts` — run unit tests only
 - `npm run typecheck` — TypeScript type checking
 - `npm run lint` — oxlint
+- `npm run build` — compile single binary for current platform (requires Bun)
+- `npm run build:mac` — cross-compile macOS arm64 binary
+- `npm run build:windows` — cross-compile Windows x64 binary
+
+## Releasing
+
+Binaries are built by Bun's `--compile` flag, which bundles the entire app + runtime into a single executable. The GitHub Actions workflow at `.github/workflows/release.yml` handles this automatically.
+
+To create a release:
+1. Ensure all changes are committed and pushed to `main`
+2. Tag the commit: `git tag v<version>` (e.g., `git tag v1.1.0`)
+3. Push the tag: `git push origin v<version>`
+4. The release workflow builds macOS arm64 and Windows x64 binaries and publishes them as GitHub Release assets with auto-generated release notes
+
+Output binaries: `dist/zdrofit-mac`, `dist/zdrofit.exe`
 
 ## Conventions
 

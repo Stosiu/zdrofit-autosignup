@@ -27,7 +27,8 @@ jobs:
       - name: Package macOS zip
         run: |
           cp "scripts/Start Zdrofit.command" dist/mac/
-          cd dist/mac && zip -r ../zdrofit-mac.zip "Start Zdrofit.command" zdrofit-mac
+          cp scripts/README.txt dist/mac/
+          cd dist/mac && zip -r ../zdrofit-mac.zip "Start Zdrofit.command" zdrofit-mac README.txt
 
       - name: Build Windows (x64)
         run: bun build src/cli/main.ts --compile --target=bun-windows-x64 --outfile dist/zdrofit.exe

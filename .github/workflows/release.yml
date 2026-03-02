@@ -67,7 +67,15 @@ jobs:
             -H "AccessKey: $BUNNY_PASSWORD" \
             -H "Content-Type: application/octet-stream"
 
+          curl -sf -T "dist/zdrofit-mac-${VERSION}.zip" "$CDN_BASE/$VERSION/zdrofit-mac-${VERSION}.zip" \
+            -H "AccessKey: $BUNNY_PASSWORD" \
+            -H "Content-Type: application/octet-stream"
+
           curl -sf -T "dist/zdrofit-${VERSION}.exe" "$CDN_BASE/$VERSION/zdrofit.exe" \
+            -H "AccessKey: $BUNNY_PASSWORD" \
+            -H "Content-Type: application/octet-stream"
+
+          curl -sf -T "dist/zdrofit-${VERSION}.exe" "$CDN_BASE/$VERSION/zdrofit-${VERSION}.exe" \
             -H "AccessKey: $BUNNY_PASSWORD" \
             -H "Content-Type: application/octet-stream"
 

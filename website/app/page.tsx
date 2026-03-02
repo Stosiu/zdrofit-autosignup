@@ -1,6 +1,7 @@
 import { AnimatedBackground } from './background';
 
-const CDN = 'https://cdn.stosiu.dev/zdrofit-autosignup/latest';
+const CDN = 'https://cdn.stosiu.dev/zdrofit-autosignup';
+const VERSION = `v${process.env.NEXT_PUBLIC_VERSION}`;
 
 export default function Home() {
   return (
@@ -33,11 +34,11 @@ export default function Home() {
           </p>
 
           <div className="fade-in-up flex flex-wrap gap-4" style={{ animationDelay: '0.3s' }}>
-            <a href={`${CDN}/zdrofit-mac.zip`} className="btn-primary">
+            <a href={`${CDN}/${VERSION}/zdrofit-mac-${VERSION}.zip`} className="btn-primary">
               <AppleIcon />
               Download for macOS
             </a>
-            <a href={`${CDN}/zdrofit.exe`} className="btn-secondary">
+            <a href={`${CDN}/${VERSION}/zdrofit-${VERSION}.exe`} className="btn-secondary">
               <WindowsIcon />
               Download for Windows
             </a>

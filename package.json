@@ -1,7 +1,11 @@
 {
-  "name": "zdrofit-test",
+  "name": "zdrofit-autosignup",
   "version": "1.0.0",
-  "description": "E2E tests for Zdrofit class booking",
+  "description": "Automated class booking CLI for Zdrofit gyms",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Stosiu/zdrofit-autosignup.git"
+  },
   "type": "module",
   "scripts": {
     "start": "tsx src/cli.ts",

@@ -10,4 +10,5 @@ export const log = {
   header: (text: string) => chalk.bold(text),
   dim: (text: string) => chalk.gray(text),
   muted: (text: string) => chalk.hex('#888')(text),
+  celebration: (text: string) => chalk.bold.magenta(text),
 };

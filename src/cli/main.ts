@@ -7,7 +7,7 @@ import { log } from './log.js';
 import { flattenClasses } from '~/api/class.js';
 import { scheduleAndBook } from '~/api/booking.js';
 import { DEFAULT_OPEN_HOUR } from '~/api/time.js';
-import type { BookingCallbacks } from '~/api/booking.js';
+import type { BookingCallbacks, BookingResult } from '~/api/booking.js';
 import type { AuthConfig, Club } from '~/api/types.js';
 import { classSearch, QUEUE_VALUE } from './class-search.js';
 import { accountSelect } from './account-select.js';
@@ -171,10 +171,45 @@ async function handleUpdate(): Promise<void> {
 async function startupUpdateCheck(): Promise<void> {
   try {
     const result = await checkForUpdate(pkg.version);
-    if (result.available && result.latest) {
-      console.log(log.warn(`Update available: ${pkg.version} → ${result.latest} — run with --update to install\n`));
-    }
+    if (!result.available || !result.info) return;
+
+    const shouldUpdate = await withPrompt(() =>
+      confirm({ message: `Update available (${result.latest}). Update now?`, theme: NO_PREFIX, default: true }),
+    );
+    if (!shouldUpdate) return;
+
+    console.log('Downloading update...');
+    await applyUpdate(result.info);
+    console.log(log.success(`Updated to ${result.latest}. Please restart the app.`));
+    process.exit(0);
   } catch {}
+}
+
+interface BookingSuccessInfo {
+  className: string;
+  classDate: string;
+  classTime: string;
+  clubName: string;
+  accountName: string;
+  result: BookingResult;
+}
+
+function displayBookingSuccess(info: BookingSuccessInfo): void {
+  const durationStr = (info.result.durationMs / 1000).toFixed(1);
+  const attempts = info.result.attempt === 1
+    ? '1'
+    : `${info.result.attempt} (took ${durationStr}s)`;
+
+  console.log();
+  console.log(log.celebration('🎉🎉🎉 BOOKING CONFIRMED! 🎉🎉🎉'));
+  console.log();
+  console.log(`❤️  Class:    ${log.className(info.className)} — ${info.classDate}, ${info.classTime}`);
+  console.log(`❤️  Club:     ${info.clubName}`);
+  console.log(`❤️  Account:  ${info.accountName}`);
+  console.log(`❤️  Status:   ${log.success(info.result.status)}`);
+  console.log(`❤️  Attempts: ${attempts}`);
+  console.log();
+  console.log(log.celebration('🎉 You\'re all set! See you there! ❤️'));
 }
 
 async function main() {
@@ -244,7 +279,18 @@ async function main() {
   const timeStr = new Date(chosen.StartTime).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   console.log(`\nSelected: ${log.className(chosen.Name)} — ${dateStr} ${timeStr} [${chosen.Status}]\n`);
 
-  await scheduleAndBook(client, chosen, clubId, DEFAULT_OPEN_HOUR, bookingCallbacks);
+  const result = await scheduleAndBook(client, chosen, clubId, DEFAULT_OPEN_HOUR, bookingCallbacks);
+
+  displayBookingSuccess({
+    className: chosen.Name,
+    classDate: dateStr,
+    classTime: timeStr,
+    clubName,
+    accountName,
+    result,
+  });
+
+  process.exit(0);
 }
 
 main().catch((error) => {

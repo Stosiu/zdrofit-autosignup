@@ -1,3 +1,7 @@
+<p align="center">
+  <img src=".github/hero.png" alt="zdrofit-autosignup" width="720" />
+</p>
+
 # zdrofit-autosignup
 
 Automated class booking tool for [Zdrofit](https://zdrofit.pl/) gyms. Interactive CLI for browsing and booking classes, with a scheduled booking mode that waits for the registration window to open and rapid-fire books.

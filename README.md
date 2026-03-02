@@ -64,7 +64,9 @@ This project is provided strictly for **educational and personal research purpos
 
 The software performs only operations that are available to any authenticated user through the standard Zdrofit ClientPortal web interface — it does not bypass any authentication mechanisms, access restrictions, or security controls. No reverse engineering, decompilation, or circumvention of technological protection measures is involved.
 
-Users are solely responsible for ensuring their use of this software complies with applicable terms of service and local laws. The author assumes no liability for any misuse. If Zdrofit or any rights holder has concerns regarding this project, please open an issue and it will be addressed promptly.
+**By using this software, you accept full responsibility for any consequences**, including but not limited to account suspension, termination, or any other action taken by Zdrofit or Benefit Systems against your account. The author provides no guarantees and assumes **no liability whatsoever** — whether for account restrictions, data loss, service disruption, or any other damages arising from the use of this tool. You use it entirely **at your own risk**.
+
+Users are solely responsible for ensuring their use complies with applicable terms of service and local laws. If Zdrofit or any rights holder has concerns regarding this project, please open an issue and it will be addressed promptly.
 
 **Use responsibly. Do not abuse.**
 

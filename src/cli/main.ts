@@ -14,6 +14,7 @@ import { accountSelect } from './account-select.js';
 import { enableQuitListener, withPrompt, quit } from './quit-listener.js';
 import { checkForUpdate, applyUpdate, cleanupOldBinary } from '~/api/updater.js';
 import figlet from 'figlet';
+import calvinS from 'figlet/importable-fonts/Calvin S.js';
 import pkg from '../../package.json' with { type: 'json' };
 
 const BASE_URL = 'https://zdrofit.perfectgym.pl/ClientPortal2';
@@ -225,6 +226,7 @@ async function main() {
     return;
   }
 
+  figlet.parseFont('Calvin S', calvinS);
   const art = figlet.textSync('zdrofit auto', { font: 'Calvin S' });
   console.log(log.info(art));
   console.log(`  ${log.dim(`v${pkg.version}`)}  ${log.warn('Please use responsibly. Do not abuse.')}\n`);

@@ -127,7 +127,7 @@ export const clubSelect = createPrompt<ClubSelectResult, ClubSelectConfig>((conf
       return;
     }
 
-    if (_key.name === 'f' && selectedChoice && typeof selectedChoice.clubId === 'number') {
+    if (_key.name === 'f' && selectedChoice) {
       rl.clearLine(0);
       const clubId = selectedChoice.clubId;
       await config.onToggleFavorite(clubId);
@@ -152,12 +152,6 @@ export const clubSelect = createPrompt<ClubSelectResult, ClubSelectConfig>((conf
         } while (!isSelectable(items[next]!));
         setActive(next);
       }
-      return;
-    }
-
-    if (_key.name === 'backspace') {
-      setSearchTerm(rl.line);
-      setActive(undefined);
       return;
     }
 

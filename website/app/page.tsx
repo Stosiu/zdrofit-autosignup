@@ -83,6 +83,10 @@ export default function Home() {
               Save multiple Zdrofit accounts locally. Switch between gym memberships
               without re-entering credentials.
             </Feature>
+            <Feature title="Favorite Clubs" icon="⭐">
+              Star your go-to clubs so they always appear at the top. Persisted across
+              sessions.
+            </Feature>
             <Feature title="Auto-Update" icon="🔄">
               Checks for new versions on startup and can update itself in-place. Always
               running the latest build.

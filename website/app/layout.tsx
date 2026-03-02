@@ -29,11 +29,13 @@ export const metadata: Metadata = {
     description: DESCRIPTION,
     siteName: 'zdrofit-autosignup',
     locale: 'en_US',
+    images: [{ url: '/og.png', width: 1200, height: 630, alt: TITLE }],
   },
   twitter: {
     card: 'summary_large_image',
     title: TITLE,
     description: DESCRIPTION,
+    images: ['/og.png'],
   },
 };
 

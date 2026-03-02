@@ -1,15 +1,18 @@
+import { AnimatedBackground } from './background';
+
 const CDN = 'https://cdn.stosiu.dev/zdrofit-autosignup/latest';
 
 export default function Home() {
   return (
     <div className="relative min-h-screen overflow-hidden">
+      <AnimatedBackground />
       <div className="scanline fixed inset-0 z-50" />
 
       {/* Hero */}
-      <section className="relative px-6 pt-24 pb-32">
+      <section className="relative z-10 px-6 pt-24 pb-32">
         <div className="mx-auto max-w-3xl">
           <div className="fade-in mb-6 text-[var(--color-text-muted)] text-xs tracking-widest uppercase">
-            v1.8.0 &middot; macOS &middot; Windows
+            v{process.env.NEXT_PUBLIC_VERSION} &middot; macOS &middot; Windows
           </div>
 
           <h1
@@ -50,7 +53,7 @@ export default function Home() {
       </section>
 
       {/* Demo video */}
-      <section className="px-6 pb-32">
+      <section className="relative z-10 px-6 pb-32">
         <div className="mx-auto max-w-3xl">
           <div
             className="fade-in-up rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] overflow-hidden"
@@ -73,7 +76,7 @@ export default function Home() {
       </section>
 
       {/* Features */}
-      <section className="px-6 pb-32">
+      <section className="relative z-10 px-6 pb-32">
         <div className="mx-auto max-w-3xl">
           <SectionLabel>Features</SectionLabel>
           <div className="grid sm:grid-cols-2 gap-6">
@@ -105,7 +108,7 @@ export default function Home() {
       </section>
 
       {/* How it works */}
-      <section className="px-6 pb-32">
+      <section className="relative z-10 px-6 pb-32">
         <div className="mx-auto max-w-3xl">
           <SectionLabel>How it works</SectionLabel>
           <div className="space-y-8">
@@ -126,7 +129,7 @@ export default function Home() {
       </section>
 
       {/* Privacy */}
-      <section className="px-6 pb-32">
+      <section className="relative z-10 px-6 pb-32">
         <div className="mx-auto max-w-3xl">
           <SectionLabel>Privacy</SectionLabel>
           <div className="border border-[var(--color-border)] bg-[var(--color-surface)] rounded-lg p-6 text-sm leading-relaxed text-[var(--color-text-muted)]">
@@ -146,7 +149,7 @@ export default function Home() {
       </section>
 
       {/* Footer */}
-      <footer className="px-6 py-12 border-t border-[var(--color-border)]">
+      <footer className="relative z-10 px-6 py-12 border-t border-[var(--color-border)]">
         <div className="mx-auto max-w-3xl flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[var(--color-text-muted)]">
           <span>&copy; {new Date().getFullYear()} zdrofit-autosignup</span>
           <div className="flex items-center gap-4">

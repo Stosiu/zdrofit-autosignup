@@ -59,10 +59,11 @@ src/
 Binaries are built by Bun's `--compile` flag, which bundles the entire app + runtime into a single executable. The GitHub Actions workflow at `.github/workflows/release.yml` handles this automatically.
 
 To create a release:
-1. Ensure all changes are committed and pushed to `main`
-2. Tag the commit: `git tag v<version>` (e.g., `git tag v1.1.0`)
-3. Push the tag: `git push origin v<version>`
-4. The release workflow builds macOS arm64 and Windows x64 binaries and publishes them as GitHub Release assets with auto-generated release notes
+1. Bump `version` in `package.json` to match the new tag (e.g., `"version": "1.1.0"`)
+2. Commit and push to `main`
+3. Tag the commit: `git tag v<version>` (e.g., `git tag v1.1.0`)
+4. Push the tag: `git push origin v<version>`
+5. The release workflow builds binaries, publishes a GitHub Release, and uploads to BunnyCDN
 
 Output binaries: `dist/zdrofit-mac`, `dist/zdrofit.exe`
 

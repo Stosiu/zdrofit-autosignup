@@ -162,6 +162,10 @@ const bookingCallbacks: BookingCallbacks = {
 };
 
 async function handleUpdate(): Promise<void> {
+  if (!isCompiledBinary()) {
+    console.log(log.dim('Updates are disabled in dev mode.'));
+    return;
+  }
   console.log(`Current version: ${pkg.version}`);
   console.log('Checking for updates...');
   const result = await checkForUpdate(pkg.version);
@@ -176,7 +180,13 @@ async function handleUpdate(): Promise<void> {
   console.log(log.success(`Updated to ${result.info.version}. Restart to use the new version.`));
 }
 
+function isCompiledBinary(): boolean {
+  return !process.execPath.includes('node') && !process.execPath.includes('tsx') && !process.execPath.includes('bun');
+}
+
 async function startupUpdateCheck(): Promise<void> {
+  if (!isCompiledBinary()) return;
+
   try {
     const result = await checkForUpdate(pkg.version);
 

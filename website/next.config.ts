@@ -12,16 +12,18 @@ function getGitHash(): string {
 }
 
 function getVersion(): string {
-  try {
-    const pkg = JSON.parse(readFileSync(resolve(import.meta.dirname, '../package.json'), 'utf-8'));
-    return pkg.version ?? '0.0.0';
-  } catch {
-    return '0.0.0';
+  for (const rel of ['../package.json', '../../package.json']) {
+    try {
+      const pkg = JSON.parse(readFileSync(resolve(import.meta.dirname, rel), 'utf-8'));
+      if (pkg.version) return pkg.version;
+    } catch {}
   }
+  return '0.0.0';
 }
 
 const nextConfig: NextConfig = {
   output: 'export',
+  outputFileTracingRoot: import.meta.dirname,
   env: {
     NEXT_PUBLIC_VERSION: getVersion(),
     NEXT_PUBLIC_COMMIT: getGitHash(),

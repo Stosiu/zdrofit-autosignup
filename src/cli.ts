@@ -1,4 +1,4 @@
-import { input, password as passwordPrompt, select } from '@inquirer/prompts';
+import { input, password as passwordPrompt } from '@inquirer/prompts';
 import search from '@inquirer/search';
 import { ZdrofitApiClient } from '~/api-client.js';
 import { formatClassChoice } from '~/class-display.js';
@@ -38,9 +38,16 @@ async function selectClub(client: ZdrofitApiClient): Promise<number> {
     return clubs[0].Id;
   }
 
-  const clubId = await select<number>({
-    message: 'Select club:',
-    choices: clubs.map((c: Club) => ({ name: c.FullName, value: c.Id })),
+  console.log();
+  const choices = clubs.map((c: Club) => ({ name: `${c.FullName} (ID: ${c.Id})`, value: c.Id }));
+  const clubId = await search<number>({
+    message: '🏋️ Select club (type to filter):',
+    theme: { prefix: '' },
+    source: (term) => {
+      if (!term) return choices;
+      const lower = term.toLowerCase();
+      return choices.filter((ch) => ch.name.toLowerCase().includes(lower));
+    },
   });
 
   return clubId;
@@ -90,10 +97,11 @@ async function main() {
 
   console.log('\nFetching classes...\n');
   const weeklyClasses = await client.getWeeklyClasses(clubId, 6);
-  const all = flattenClasses(weeklyClasses);
+  const all = flattenClasses(weeklyClasses)
+    .filter((c) => new Date(c.StartTime).getTime() > Date.now());
 
   if (all.length === 0) {
-    console.log('No classes found.');
+    console.log('No upcoming classes found.');
     return;
   }
 
@@ -104,6 +112,7 @@ async function main() {
 
   const classId = await search<number>({
     message: 'Pick a class (type to filter):',
+    theme: { prefix: '' },
     source: (term) => {
       if (!term) return choices;
       const lower = term.toLowerCase();

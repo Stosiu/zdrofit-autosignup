@@ -6,7 +6,7 @@ export function statusColor(status: ClassStatus): (text: string) => string {
     case 'Bookable': return log.success;
     case 'Awaitable': return log.warn;
     case 'FullBooked': return log.error;
-    case 'Unavailable': return log.dim;
+    case 'Unavailable': return log.muted;
   }
 }
 

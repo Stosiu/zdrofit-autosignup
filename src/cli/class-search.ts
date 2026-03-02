@@ -13,7 +13,8 @@ import {
 } from '@inquirer/core';
 import { styleText } from 'node:util';
 import figures from '@inquirer/figures';
-import { formatDateLabel, statusColor } from './class-display.js';
+import { formatDateLabel, statusColor, pad } from './class-display.js';
+import { quit } from './quit-listener.js';
 import type { ClassItem } from '~/api/types.js';
 
 const QUEUE_VALUE = Symbol('queue');
@@ -23,6 +24,7 @@ export { QUEUE_VALUE };
 interface ClassSearchConfig {
   message: string;
   classes: ClassItem[];
+  clubName?: string;
   pageSize?: number;
   theme?: object;
 }
@@ -37,11 +39,23 @@ function isSelectable(item: NormalizedChoice | Separator): item is NormalizedCho
   return !Separator.isSeparator(item);
 }
 
+const COL_TIME = 5;
+const COL_NAME = 38;
+const COL_STATUS = 14;
+
 function formatChoice(c: ClassItem): string {
   const time = new Date(c.StartTime).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   const spots = `${c.BookingIndicator.Available}/${c.BookingIndicator.Limit}`;
   const colorFn = statusColor(c.Status);
-  return `${c.Name} — ${time} — ${colorFn(c.Status)} (${spots})`;
+  return `${pad(time, COL_TIME)}  ${pad(c.Name, COL_NAME)}  ${colorFn(pad(c.Status, COL_STATUS))} ${styleText('dim', spots)}`;
+}
+
+function tableHeader(): string {
+  return styleText('dim', `  ${pad('Time', COL_TIME)}  ${pad('Name', COL_NAME)}  ${pad('Status', COL_STATUS)} Spots`);
+}
+
+function tableDivider(): string {
+  return styleText('dim', `  ${'─'.repeat(COL_TIME)}  ${'─'.repeat(COL_NAME)}  ${'─'.repeat(COL_STATUS)} ${'─'.repeat(5)}`);
 }
 
 function getDateKey(c: ClassItem): string {
@@ -118,11 +132,20 @@ export const classSearch = createPrompt<ClassSearchResult, ClassSearchConfig>((c
       return;
     }
 
+    if (_key.name === 'escape') {
+      if (searchTerm) {
+        setSearchTerm('');
+        rl.clearLine(0);
+        setActive(undefined);
+      } else {
+        quit();
+      }
+      return;
+    }
+
     if (_key.name === 'left') {
       if (dateIdx > 0) {
         setDateIdx(dateIdx - 1);
-        setSearchTerm('');
-        rl.clearLine(0);
         setActive(undefined);
       }
       return;
@@ -130,8 +153,6 @@ export const classSearch = createPrompt<ClassSearchResult, ClassSearchConfig>((c
     if (_key.name === 'right') {
       if (dateIdx < sortedDates.length - 1) {
         setDateIdx(dateIdx + 1);
-        setSearchTerm('');
-        rl.clearLine(0);
         setActive(undefined);
       }
       return;
@@ -179,18 +200,22 @@ export const classSearch = createPrompt<ClassSearchResult, ClassSearchConfig>((c
     loop: false,
   });
 
-  const searchStr = searchTerm ? theme.style.searchTerm(searchTerm) : '';
-  const header = [prefix, theme.style.message(config.message, status), dateNav, searchStr]
+  const searchStr = searchTerm
+    ? `${styleText('dim', '/ filter:')} ${theme.style.searchTerm(searchTerm)}`
+    : styleText('dim', '/ type to filter');
+  const clubStr = config.clubName ? styleText('cyan', `@ ${config.clubName}`) : '';
+  const header = [prefix, theme.style.message(config.message, status), dateNav, clubStr]
     .filter(Boolean)
-    .join('  ')
-    .trimEnd();
+    .join('  ');
+  const headerWithSearch = `${header}  ${searchStr}`;
 
   const helpLine = theme.style.keysHelpTip([
     ['\u2190\u2192', 'date'],
     ['\u2191\u2193', 'navigate'],
     ['\u23CE', 'select'],
+    ['esc', searchTerm ? 'clear' : 'quit'],
   ]);
 
-  const body = [page, ' ', helpLine].filter(Boolean).join('\n').trimEnd();
-  return [header, body];
+  const body = [tableHeader(), tableDivider(), page, ' ', helpLine].filter(Boolean).join('\n').trimEnd();
+  return [headerWithSearch, body];
 });

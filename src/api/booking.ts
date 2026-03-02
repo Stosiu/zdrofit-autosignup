@@ -16,13 +16,20 @@ export interface BookingCallbacks {
   onTimeout(attempts: number, durationSec: number): void;
 }
 
+export interface BookingResult {
+  attempt: number;
+  status: string;
+  durationMs: number;
+}
+
 export async function scheduleAndBook(
   client: ZdrofitApiClient,
   classItem: ClassItem,
   clubId: number,
   openHour: number,
   callbacks: BookingCallbacks,
-): Promise<void> {
+): Promise<BookingResult> {
+  const startTime = Date.now();
   const classDate = new Date(classItem.StartTime);
   const bookingOpensAt = getWarsawOpeningTimeUTC(openHour, classDate);
   const now = new Date();
@@ -31,7 +38,7 @@ export async function scheduleAndBook(
     callbacks.onBookableNow();
     const result = await client.bookClass(classItem.Id, clubId);
     callbacks.onBooked(1, result.Status);
-    return;
+    return { attempt: 1, status: result.Status, durationMs: Date.now() - startTime };
   }
 
   const msUntilOpen = bookingOpensAt.getTime() - now.getTime();
@@ -67,7 +74,7 @@ export async function scheduleAndBook(
     try {
       const result = await client.bookClass(classItem.Id, clubId);
       callbacks.onBooked(attempt, result.Status);
-      return;
+      return { attempt, status: result.Status, durationMs: Date.now() - startTime };
     } catch (err) {
       const msg = err instanceof BookingError ? err.message : String(err);
       if (attempt <= 5 || attempt % 10 === 0) {

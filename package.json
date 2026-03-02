@@ -12,7 +12,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint src/"
+    "lint": "oxlint src/",
+    "build": "bun build src/cli.ts --compile --outfile dist/zdrofit",
+    "build:mac": "bun build src/cli.ts --compile --target=bun-darwin-arm64 --outfile dist/zdrofit-mac",
+    "build:windows": "bun build src/cli.ts --compile --target=bun-windows-x64 --outfile dist/zdrofit.exe"
   },
   "keywords": [],
   "author": "",

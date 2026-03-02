@@ -14,6 +14,7 @@ import {
 import { styleText } from 'node:util';
 import figures from '@inquirer/figures';
 import { deleteAccount, type SavedAccount } from './accounts.js';
+import { quit } from './quit-listener.js';
 
 export type AccountChoice = string | 'new';
 
@@ -85,6 +86,10 @@ export const accountSelect = createPrompt<AccountChoice, AccountSelectConfig>((c
       return;
     }
 
+    if (_key.name === 'q') {
+      quit();
+    }
+
     if (_key.name === 'd' && selectedChoice?.email) {
       setStatus('deleting');
       await deleteAccount(selectedChoice.email);
@@ -140,6 +145,7 @@ export const accountSelect = createPrompt<AccountChoice, AccountSelectConfig>((c
     ['\u2191\u2193', 'navigate'],
     ['\u23CE', 'select'],
     ['d', 'delete'],
+    ['q', 'quit'],
   ]);
 
   const header = [prefix, theme.style.message(config.message, status)].filter(Boolean).join(' ').trimEnd();

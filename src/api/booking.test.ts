@@ -55,6 +55,7 @@ describe('scheduleAndBook', () => {
       expect(callbacks.onBookableNow).toHaveBeenCalledOnce();
       expect(client.bookClass).toHaveBeenCalledWith(1000, 141);
       expect(callbacks.onBooked).toHaveBeenCalledWith(1, 'Success');
+      expect(result).toEqual({ attempt: 1, status: 'Success', durationMs: expect.any(Number) });
     });
 
     it('books an Awaitable class immediately', async () => {
@@ -110,6 +111,7 @@ describe('scheduleAndBook', () => {
       expect(bookClass).toHaveBeenCalledTimes(3);
       expect(callbacks.onAttempt).toHaveBeenCalledTimes(2);
       expect(callbacks.onBooked).toHaveBeenCalledWith(3, 'Success');
+      expect(result).toEqual({ attempt: 3, status: 'Success', durationMs: expect.any(Number) });
     });
 
     it('calls onAttempt with error message on failure', async () => {

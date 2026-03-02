@@ -130,13 +130,13 @@ const bookingCallbacks: BookingCallbacks = {
   },
   onWaitingStart(opensAt, countdown) {
     console.log(`Booking opens at ${log.info(opensAt)} (48h before class)`);
-    console.log(`Waiting ${countdown}... will update every minute until then.\n`);
+    console.log(`Waiting ${countdown}...\n`);
   },
   onCountdownTick(remaining, phase) {
     if (phase === 'idle') {
-      console.log(log.dim(`Waiting... booking opens in ${remaining}`));
+      console.log(log.dim(`Waiting... booking opens in ${remaining} (checking every ~1min)`));
     } else {
-      console.log(`Booking opens in ${log.warn(remaining)}`);
+      console.log(`Almost there! Booking opens in ${log.warn(remaining)} (checking every 1s)`);
     }
   },
   onRapidFireStart() {

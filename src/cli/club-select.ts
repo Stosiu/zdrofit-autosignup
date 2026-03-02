@@ -51,6 +51,31 @@ const selectTheme = {
   },
 };
 
+function buildItems(clubs: Club[], favoriteIds: number[], searchTerm: string): (NormalizedChoice | Separator)[] {
+  const sorted = [...clubs].sort((a, b) => {
+    const aFav = favoriteIds.includes(a.Id);
+    const bFav = favoriteIds.includes(b.Id);
+    if (aFav !== bFav) return aFav ? -1 : 1;
+    return 0;
+  });
+
+  let filtered = sorted;
+  if (searchTerm) {
+    const lower = searchTerm.toLowerCase();
+    filtered = sorted.filter((c) => c.FullName.toLowerCase().includes(lower));
+  }
+
+  return filtered.map((c) => {
+    const star = favoriteIds.includes(c.Id) ? '⭐ ' : '   ';
+    return {
+      value: c.Id as ClubSelectResult,
+      clubId: c.Id,
+      name: `${star}${c.FullName}`,
+      disabled: false as const,
+    };
+  });
+}
+
 export const clubSelect = createPrompt<ClubSelectResult, ClubSelectConfig>((config, done) => {
   const { pageSize = 10 } = config;
   const theme = makeTheme(selectTheme, config.theme);
@@ -61,28 +86,7 @@ export const clubSelect = createPrompt<ClubSelectResult, ClubSelectConfig>((conf
   const prefix = usePrefix({ status, theme });
 
   const items = useMemo<(NormalizedChoice | Separator)[]>(() => {
-    const sorted = [...config.clubs].sort((a, b) => {
-      const aFav = favoriteIds.includes(a.Id);
-      const bFav = favoriteIds.includes(b.Id);
-      if (aFav !== bFav) return aFav ? -1 : 1;
-      return 0;
-    });
-
-    let filtered = sorted;
-    if (searchTerm) {
-      const lower = searchTerm.toLowerCase();
-      filtered = sorted.filter((c) => c.FullName.toLowerCase().includes(lower));
-    }
-
-    return filtered.map((c) => {
-      const star = favoriteIds.includes(c.Id) ? '\u2605 ' : '  ';
-      return {
-        value: c.Id as ClubSelectResult,
-        clubId: c.Id,
-        name: `${star}${c.FullName}`,
-        disabled: false as const,
-      };
-    });
+    return buildItems(config.clubs, favoriteIds, searchTerm);
   }, [config.clubs, favoriteIds, searchTerm]);
 
   const bounds = useMemo(() => {
@@ -124,11 +128,17 @@ export const clubSelect = createPrompt<ClubSelectResult, ClubSelectConfig>((conf
     }
 
     if (_key.name === 'f' && selectedChoice && typeof selectedChoice.clubId === 'number') {
-      await config.onToggleFavorite(selectedChoice.clubId);
-      const newFavs = favoriteIds.includes(selectedChoice.clubId)
-        ? favoriteIds.filter((id) => id !== selectedChoice.clubId)
-        : [...favoriteIds, selectedChoice.clubId];
+      rl.clearLine(0);
+      const clubId = selectedChoice.clubId;
+      await config.onToggleFavorite(clubId);
+      const newFavs = favoriteIds.includes(clubId)
+        ? favoriteIds.filter((id) => id !== clubId)
+        : [...favoriteIds, clubId];
       setFavoriteIds(newFavs);
+      // Find the new index after re-sort so cursor stays on the same club
+      const newItems = buildItems(config.clubs, newFavs, searchTerm);
+      const newIdx = newItems.findIndex((i) => isSelectable(i) && i.clubId === clubId);
+      if (newIdx >= 0) setActive(newIdx);
       return;
     }
 

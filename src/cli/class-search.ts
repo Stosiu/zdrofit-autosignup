@@ -18,8 +18,9 @@ import { quit } from './quit-listener.js';
 import type { ClassItem } from '~/api/types.js';
 
 const QUEUE_VALUE = Symbol('queue');
-export type ClassSearchResult = number | typeof QUEUE_VALUE;
-export { QUEUE_VALUE };
+const BACK_VALUE = Symbol('back');
+export type ClassSearchResult = number | typeof QUEUE_VALUE | typeof BACK_VALUE;
+export { QUEUE_VALUE, BACK_VALUE as CLASS_BACK_VALUE };
 
 interface ClassSearchConfig {
   message: string;
@@ -143,6 +144,12 @@ export const classSearch = createPrompt<ClassSearchResult, ClassSearchConfig>((c
       return;
     }
 
+    if (_key.name === 'backspace' && !searchTerm) {
+      setStatus('done');
+      done(BACK_VALUE);
+      return;
+    }
+
     if (_key.name === 'left') {
       if (dateIdx > 0) {
         setDateIdx(dateIdx - 1);
@@ -213,6 +220,7 @@ export const classSearch = createPrompt<ClassSearchResult, ClassSearchConfig>((c
     ['\u2190\u2192', 'date'],
     ['\u2191\u2193', 'navigate'],
     ['\u23CE', 'select'],
+    ['bksp', 'back'],
     ['esc', searchTerm ? 'clear' : 'quit'],
   ]);
 

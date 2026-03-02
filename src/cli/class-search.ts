@@ -13,8 +13,8 @@ import {
 } from '@inquirer/core';
 import { styleText } from 'node:util';
 import figures from '@inquirer/figures';
-import { formatDateLabel, statusColor, pad } from '~/class-display.js';
-import type { ClassItem } from '~/types.js';
+import { formatDateLabel, statusColor } from './class-display.js';
+import type { ClassItem } from '~/api/types.js';
 
 const QUEUE_VALUE = Symbol('queue');
 export type ClassSearchResult = number | typeof QUEUE_VALUE;

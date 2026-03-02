@@ -5,10 +5,9 @@ import {
   type Club,
   type WeeklyClassesRequest,
   type WeeklyClassesResponse,
-  type ClassItem,
   type BookClassResponse,
 } from './types.js';
-import type { AuthConfig } from './config.js';
+import type { AuthConfig } from './types.js';
 
 export class ZdrofitApiClient {
   private baseUrl: string;
@@ -49,9 +48,6 @@ export class ZdrofitApiClient {
     return headers;
   }
 
-  /**
-   * Authenticate using pre-generated tokens (bypasses bot protection)
-   */
   setTokens(bearer: string, cookie?: string): void {
     this.jwtToken = bearer;
     if (cookie) {
@@ -59,9 +55,6 @@ export class ZdrofitApiClient {
     }
   }
 
-  /**
-   * Authenticate based on config (token or credentials)
-   */
   async authenticate(auth: AuthConfig): Promise<LoginResponse | null> {
     if (auth.token) {
       this.setTokens(auth.token.bearer, auth.token.cookie);

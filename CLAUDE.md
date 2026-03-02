@@ -15,34 +15,39 @@ AI-first developed utility. All code in this project is authored and maintained 
 
 ```
 src/
-  cli.ts              # Entry point — prompts, terminal I/O only
-  api-client.ts       # HTTP client for Zdrofit ClientPortal API
-  types.ts            # Shared type definitions
-  services/
-    booking.ts        # scheduleAndBook orchestration (I/O-decoupled via callbacks)
-    class.ts          # flattenClasses, isClassBookable
-    time.ts           # getWarsawOpeningTimeUTC, sleep, formatCountdown
-  class-display.ts    # Terminal formatting helpers
-  log.ts              # Chalk-based colored logging
-  config.ts           # Config loading from env vars / CLI args
+  api/
+    client.ts           # HTTP client for Zdrofit ClientPortal API
+    client.test.ts      # Client tests (auth, login, clubs, classes, booking, headers)
+    types.ts            # API types, AuthConfig, BookingError
+    types.test.ts       # BookingError tests
+    booking.ts          # scheduleAndBook orchestration (I/O-decoupled via callbacks)
+    class.ts            # flattenClasses, isClassBookable
+    class.test.ts       # Class filtering/bookability tests
+    time.ts             # getWarsawOpeningTimeUTC, sleep, formatCountdown
+  cli/
+    main.ts             # Entry point — prompts, terminal I/O only
+    accounts.ts         # Saved account persistence (~/.zdrofit-accounts.json)
+    account-select.ts   # Custom Inquirer prompt for account selection
+    class-search.ts     # Custom Inquirer prompt for class search with date navigation
+    class-display.ts    # Terminal formatting helpers (status colors, table rows)
+    log.ts              # Chalk-based colored logging
 ```
-
-Business logic lives in `src/services/` as plain functions, decoupled from terminal I/O. The CLI wires `BookingCallbacks` for console output. Services are reusable from any entry point (API server, tests, etc.).
 
 ## Architecture
 
-- `cli.ts` owns all interactive prompts and terminal output — no business logic
-- `services/booking.ts` uses a `BookingCallbacks` interface to decouple I/O from orchestration
-- `services/class.ts` handles class filtering and bookability checks
-- `services/time.ts` handles Warsaw timezone calculations for booking windows
-- `api-client.ts` wraps all Zdrofit ClientPortal HTTP endpoints
+- `api/` contains all Zdrofit API interaction and domain logic — no terminal I/O
+- `cli/` contains all interactive prompts and terminal output — no business logic
+- `api/booking.ts` uses a `BookingCallbacks` interface to decouple I/O from orchestration
+- `api/class.ts` handles class filtering and bookability checks
+- `api/time.ts` handles Warsaw timezone calculations for booking windows
+- `api/client.ts` wraps all Zdrofit ClientPortal HTTP endpoints
+- Tests are colocated next to their source files
 - Path aliases use `~/` mapped to `src/` (configured in tsconfig.json)
 
 ## Commands
 
 - `npm start` — run the interactive CLI
 - `npm test` — run all tests
-- `npx vitest run src/unit.test.ts` — run unit tests only
 - `npm run typecheck` — TypeScript type checking
 - `npm run lint` — oxlint
 - `npm run build` — compile single binary for current platform (requires Bun)

@@ -1,17 +1,16 @@
 import { input, password as passwordPrompt, confirm } from '@inquirer/prompts';
 import search from '@inquirer/search';
-import { ZdrofitApiClient } from '~/api-client.js';
-import { loadAccounts, saveAccount } from '~/accounts.js';
-import type { SavedAccount } from '~/accounts.js';
-import { log } from '~/log.js';
-import { flattenClasses } from '~/services/class.js';
-import { scheduleAndBook } from '~/services/booking.js';
-import { DEFAULT_OPEN_HOUR } from '~/services/time.js';
-import type { BookingCallbacks } from '~/services/booking.js';
-import type { AuthConfig } from '~/config.js';
-import type { Club } from '~/types.js';
-import { classSearch, QUEUE_VALUE } from '~/class-search.js';
-import { accountSelect } from '~/account-select.js';
+import { ZdrofitApiClient } from '~/api/client.js';
+import { loadAccounts, saveAccount } from './accounts.js';
+import type { SavedAccount } from './accounts.js';
+import { log } from './log.js';
+import { flattenClasses } from '~/api/class.js';
+import { scheduleAndBook } from '~/api/booking.js';
+import { DEFAULT_OPEN_HOUR } from '~/api/time.js';
+import type { BookingCallbacks } from '~/api/booking.js';
+import type { AuthConfig, Club } from '~/api/types.js';
+import { classSearch, QUEUE_VALUE } from './class-search.js';
+import { accountSelect } from './account-select.js';
 
 const BASE_URL = 'https://zdrofit.perfectgym.pl/ClientPortal2';
 const NO_PREFIX = { prefix: '' };

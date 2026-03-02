@@ -1,4 +1,4 @@
-import type { ClassItem, WeeklyClassesResponse } from '~/types.js';
+import type { ClassItem, WeeklyClassesResponse } from './types.js';
 
 export function flattenClasses(weeklyClasses: WeeklyClassesResponse): ClassItem[] {
   const all: ClassItem[] = [];

@@ -13,7 +13,7 @@ import {
 } from '@inquirer/core';
 import { styleText } from 'node:util';
 import figures from '@inquirer/figures';
-import { deleteAccount, type SavedAccount } from '~/accounts.js';
+import { deleteAccount, type SavedAccount } from './accounts.js';
 
 export type AccountChoice = string | 'new';
 

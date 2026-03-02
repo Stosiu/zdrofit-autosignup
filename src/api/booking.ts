@@ -1,7 +1,7 @@
-import type { ZdrofitApiClient } from '~/api-client.js';
-import type { ClassItem } from '~/types.js';
-import { BookingError } from '~/types.js';
-import { getWarsawOpeningTimeUTC, sleep, formatCountdown } from '~/services/time.js';
+import type { ZdrofitApiClient } from './client.js';
+import type { ClassItem } from './types.js';
+import { BookingError } from './types.js';
+import { getWarsawOpeningTimeUTC, sleep, formatCountdown } from './time.js';
 
 const POLL_TIMEOUT_MS = 3 * 60 * 1000;
 const RAPID_FIRE_INTERVAL_MS = 500;

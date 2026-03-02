@@ -1,5 +1,6 @@
 import { input, password as passwordPrompt, confirm } from '@inquirer/prompts';
-import search from '@inquirer/search';
+import { clubSelect, BACK_VALUE as CLUB_BACK_VALUE } from './club-select.js';
+import { toggleFavoriteClub } from './accounts.js';
 import { ZdrofitApiClient } from '~/api/client.js';
 import { loadAccounts, saveAccount } from './accounts.js';
 import type { SavedAccount } from './accounts.js';
@@ -8,10 +9,10 @@ import { flattenClasses } from '~/api/class.js';
 import { scheduleAndBook } from '~/api/booking.js';
 import { DEFAULT_OPEN_HOUR } from '~/api/time.js';
 import type { BookingCallbacks, BookingResult } from '~/api/booking.js';
-import type { AuthConfig, Club } from '~/api/types.js';
-import { classSearch, QUEUE_VALUE } from './class-search.js';
+import type { AuthConfig } from '~/api/types.js';
+import { classSearch, QUEUE_VALUE, CLASS_BACK_VALUE } from './class-search.js';
 import { accountSelect } from './account-select.js';
-import { enableQuitListener, withPrompt } from './quit-listener.js';
+import { enableQuitListener, withPrompt, quit } from './quit-listener.js';
 import { checkForUpdate, applyUpdate, cleanupOldBinary } from '~/api/updater.js';
 import figlet from 'figlet';
 import pkg from '../../package.json' with { type: 'json' };
@@ -233,85 +234,89 @@ async function main() {
 
   const clubs = await client.getAvailableClubs();
   const clubArg = parseClubArg();
-  let clubId: number;
-  let clubName: string;
 
-  if (clubArg) {
-    clubId = clubArg;
-    clubName = clubs.find(c => c.Id === clubArg)?.FullName ?? `Club ${clubArg}`;
-  } else if (clubs.length === 1) {
-    clubId = clubs[0].Id;
-    clubName = clubs[0].FullName;
-    console.log(`Club: ${log.info(clubName)}`);
-  } else {
-    console.log();
-    const choices = clubs.map((c: Club) => ({ name: `${c.FullName} (ID: ${c.Id})`, value: c.Id }));
-    clubId = await withPrompt(() => search<number>({
-      message: '🏋️ Select club (type to filter):',
-      theme: NO_PREFIX,
-      source: (term) => {
-        if (!term) return choices;
-        const lower = term.toLowerCase();
-        return choices.filter((ch) => ch.name.toLowerCase().includes(lower));
-      },
-    }));
-    clubName = clubs.find(c => c.Id === clubId)!.FullName;
-  }
+  let clubLoop = true;
+  while (clubLoop) {
+    let clubId: number;
+    let clubName: string;
 
-  console.log('\nFetching classes...\n');
-  const weeklyClasses = await client.getWeeklyClasses(clubId, 6);
-  const all = flattenClasses(weeklyClasses)
-    .filter((c) => new Date(c.StartTime).getTime() > Date.now());
+    if (clubArg) {
+      clubId = clubArg;
+      clubName = clubs.find(c => c.Id === clubArg)?.FullName ?? `Club ${clubArg}`;
+      clubLoop = false;
+    } else if (clubs.length === 1) {
+      clubId = clubs[0].Id;
+      clubName = clubs[0].FullName;
+      console.log(`Club: ${log.info(clubName)}`);
+      clubLoop = false;
+    } else {
+      console.log();
+      const freshAccounts = await loadAccounts();
+      const currentAccount = freshAccounts.find((a) => a.name === accountName);
+      const favoriteClubIds = currentAccount?.favoriteClubIds ?? [];
+      const currentEmail = currentAccount?.email ?? '';
 
-  if (all.length === 0) {
-    console.log('No upcoming classes found.');
-    return;
-  }
+      const clubResult = await withPrompt(() => clubSelect({
+        message: '🏋️ Select club:',
+        theme: NO_PREFIX,
+        clubs,
+        favoriteClubIds,
+        onToggleFavorite: (id) => toggleFavoriteClub(currentEmail, id),
+      }));
 
-  const classResult = await withPrompt(() => classSearch({ message: '🗓️  Pick a class:', theme: NO_PREFIX, classes: all, clubName }));
+      if (clubResult === CLUB_BACK_VALUE) {
+        quit();
+      }
 
-  if (classResult === QUEUE_VALUE) {
-    console.log('Queued. Exiting.');
+      clubId = clubResult as number;
+      clubName = clubs.find(c => c.Id === clubId)!.FullName;
+    }
+
+    console.log('\nFetching classes...\n');
+    const weeklyClasses = await client.getWeeklyClasses(clubId, 6);
+    const all = flattenClasses(weeklyClasses)
+      .filter((c) => new Date(c.StartTime).getTime() > Date.now());
+
+    if (all.length === 0) {
+      console.log('No upcoming classes found.');
+      continue;
+    }
+
+    const classResult = await withPrompt(() => classSearch({ message: '🗓️  Pick a class:', theme: NO_PREFIX, classes: all, clubName }));
+
+    if (classResult === CLASS_BACK_VALUE) {
+      continue;
+    }
+
+    if (classResult === QUEUE_VALUE) {
+      console.log('Queued. Exiting.');
+      process.exit(0);
+    }
+
+    const classId = classResult as number;
+    const chosen = all.find((c) => c.Id === classId)!;
+    const dateStr = new Date(chosen.StartTime).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' });
+    const timeStr = new Date(chosen.StartTime).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    console.log(`\nSelected: ${log.className(chosen.Name)} — ${dateStr} ${timeStr} [${chosen.Status}]\n`);
+
+    const result = await scheduleAndBook(client, chosen, clubId, DEFAULT_OPEN_HOUR, bookingCallbacks);
+
+    displayBookingSuccess({
+      className: chosen.Name,
+      classDate: dateStr,
+      classTime: timeStr,
+      clubName,
+      accountName,
+      result,
+    });
+
     process.exit(0);
   }
-
-  const classId = classResult;
-
-  const chosen = all.find((c) => c.Id === classId)!;
-  const dateStr = new Date(chosen.StartTime).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' });
-  const timeStr = new Date(chosen.StartTime).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-  console.log(`\nSelected: ${log.className(chosen.Name)} — ${dateStr} ${timeStr} [${chosen.Status}]\n`);
-
-  const result = await scheduleAndBook(client, chosen, clubId, DEFAULT_OPEN_HOUR, bookingCallbacks);
-
-  displayBookingSuccess({
-    className: chosen.Name,
-    classDate: dateStr,
-    classTime: timeStr,
-    clubName,
-    accountName,
-    result,
-  });
-
-  process.exit(0);
 }
 
 main().catch((error) => {
   if (error instanceof Error && error.name === 'ExitPromptError') {
-    const goodbyes = [
-      'Bye! 👋 May your squats be deep and your rest days guilt-free.',
-      'Later! 💪 Remember: skipping leg day is not a personality trait.',
-      'See ya! 🏃 Your muscles will miss you more than you think.',
-      'Peace out! 🧘 Stretching counts as a workout. I said what I said.',
-      'Adios! 🔥 Go crush it — or crush a pizza. Both valid.',
-      'Ciao! 🏋️ The only bad workout is the one you... wait, you\'re leaving?',
-      'Bye! 🥤 Stay hydrated. Yes, coffee counts. Probably.',
-      'Catch you later! 💪 Your future self is already thanking you.',
-      'Off you go! 🎽 Remember: sore today, strong tomorrow, snacking tonight.',
-      'Toodles! 🏆 You\'re already lapping everyone on the couch.',
-    ];
-    console.log(`\n${goodbyes[Math.floor(Math.random() * goodbyes.length)]}`);
-    process.exit(0);
+    quit();
   }
   console.error(log.error(`Fatal error: ${error instanceof Error ? error.message : error}`));
   process.exit(1);

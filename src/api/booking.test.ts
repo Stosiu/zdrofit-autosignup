@@ -57,7 +57,7 @@ describe('scheduleAndBook', () => {
       expect(result).toEqual({ attempt: 1, status: 'Success', durationMs: expect.any(Number) });
       expect(callbacks.onBookableNow).toHaveBeenCalledOnce();
       expect(client.bookClass).toHaveBeenCalledWith(1000, 141);
-      expect(callbacks.onBooked).toHaveBeenCalledWith(1, 'Success');
+      expect(callbacks.onBooked).toHaveBeenCalledWith(1);
       expect(result).toEqual({ attempt: 1, status: 'Success', durationMs: expect.any(Number) });
     });
 
@@ -69,7 +69,7 @@ describe('scheduleAndBook', () => {
       await scheduleAndBook(client, classItem, 141, callbacks);
 
       expect(callbacks.onBookableNow).toHaveBeenCalledOnce();
-      expect(callbacks.onBooked).toHaveBeenCalledWith(1, 'Success');
+      expect(callbacks.onBooked).toHaveBeenCalledWith(1);
     });
 
     it('returns AlreadyBooked when class was already booked', async () => {
@@ -113,7 +113,7 @@ describe('scheduleAndBook', () => {
       await scheduleAndBook(client, classItem, 141, callbacks);
 
       expect(callbacks.onRapidFireStart).toHaveBeenCalledOnce();
-      expect(callbacks.onBooked).toHaveBeenCalledWith(1, 'Success');
+      expect(callbacks.onBooked).toHaveBeenCalledWith(1);
     });
 
     it('retries on BookingError and eventually succeeds', async () => {
@@ -131,7 +131,7 @@ describe('scheduleAndBook', () => {
       expect(result).toEqual({ attempt: 3, status: 'Success', durationMs: expect.any(Number) });
       expect(bookClass).toHaveBeenCalledTimes(3);
       expect(callbacks.onAttempt).toHaveBeenCalledTimes(2);
-      expect(callbacks.onBooked).toHaveBeenCalledWith(3, 'Success');
+      expect(callbacks.onBooked).toHaveBeenCalledWith(3);
       expect(result).toEqual({ attempt: 3, status: 'Success', durationMs: expect.any(Number) });
     });
 
@@ -205,7 +205,7 @@ describe('scheduleAndBook', () => {
       vi.useRealTimers();
     });
 
-    it('starts rapid-fire 5s before booking opens, not later', async () => {
+    it('starts rapid-fire only when booking window opens, not before', async () => {
       vi.useFakeTimers();
       const now = Date.now();
       // Class starts 48h + 30s from now → booking opens in 30s
@@ -216,12 +216,12 @@ describe('scheduleAndBook', () => {
 
       const promise = scheduleAndBook(client, classItem, 141, callbacks);
 
-      // At T+24s (6s before opening): still in phase 2, no rapid-fire yet
-      await vi.advanceTimersByTimeAsync(24_000);
+      // At T+29s (1s before opening): still in imminent phase, no rapid-fire yet
+      await vi.advanceTimersByTimeAsync(29_000);
       expect(callbacks.onRapidFireStart).not.toHaveBeenCalled();
       expect(client.bookClass).not.toHaveBeenCalled();
 
-      // At T+25s (5s before opening): rapid-fire starts, first bookClass call made
+      // At T+30s (window opens): rapid-fire starts, first bookClass call made
       await vi.advanceTimersByTimeAsync(1_000);
       expect(callbacks.onRapidFireStart).toHaveBeenCalledOnce();
       expect(client.bookClass).toHaveBeenCalled();
@@ -229,7 +229,7 @@ describe('scheduleAndBook', () => {
       await promise;
     });
 
-    it('starts rapid-fire 5s before opening even with 45min wait', async () => {
+    it('starts rapid-fire at opening time even with 45min wait', async () => {
       vi.useFakeTimers();
       const now = Date.now();
       // Class starts 48h + 45min from now → booking opens in 45min
@@ -240,11 +240,11 @@ describe('scheduleAndBook', () => {
 
       const promise = scheduleAndBook(client, classItem, 141, callbacks);
 
-      // Advance to 1s before rapid-fire should start (45min - 5s - 1s = 44min54s)
-      await vi.advanceTimersByTimeAsync(44 * 60_000 + 54_000);
+      // Advance to 1s before opening (45min - 1s = 44min59s)
+      await vi.advanceTimersByTimeAsync(44 * 60_000 + 59_000);
       expect(callbacks.onRapidFireStart).not.toHaveBeenCalled();
 
-      // Advance 1 more second → rapid-fire starts (45min - 5s = 44min55s)
+      // Advance 1 more second → window opens, rapid-fire starts
       await vi.advanceTimersByTimeAsync(1_000);
       expect(callbacks.onRapidFireStart).toHaveBeenCalledOnce();
       expect(client.bookClass).toHaveBeenCalled();

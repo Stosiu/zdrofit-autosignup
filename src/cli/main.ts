@@ -136,8 +136,10 @@ const bookingCallbacks: BookingCallbacks = {
   onCountdownTick(remaining, phase) {
     if (phase === 'idle') {
       console.log(log.dim(`Waiting... booking opens in ${remaining} (checking every ~1min)`));
-    } else {
+    } else if (phase === 'approaching') {
       console.log(`Almost there! Booking opens in ${log.warn(remaining)} (checking every 1s)`);
+    } else {
+      console.log(log.error(`🔥 ${remaining} — get ready!`));
     }
   },
   onRapidFireStart() {
@@ -146,11 +148,11 @@ const bookingCallbacks: BookingCallbacks = {
   onAttempt(attempt, error) {
     console.log(log.dim(`  Attempt ${attempt}: ${error}`));
   },
-  onBooked(attempt, status) {
+  onBooked(attempt) {
     if (attempt === 1) {
-      console.log(log.success(`Booked! Status: ${status}`));
+      console.log(log.success('Booked!'));
     } else {
-      console.log(log.success(`\nBooked on attempt ${attempt}! Status: ${status}`));
+      console.log(log.success(`\nBooked on attempt ${attempt}!`));
     }
   },
   onTimeout(attempts, durationSec) {
@@ -211,7 +213,6 @@ function displayBookingSuccess(info: BookingSuccessInfo): void {
   console.log(`❤️  Class:    ${log.className(info.className)} — ${info.classDate}, ${info.classTime}`);
   console.log(`❤️  Club:     ${info.clubName}`);
   console.log(`❤️  Account:  ${info.accountName}`);
-  console.log(`❤️  Status:   ${log.success(info.result.status)}`);
   console.log(`❤️  Attempts: ${attempts}`);
   console.log();
   console.log(log.celebration('🎉 You\'re all set! See you there! ❤️'));

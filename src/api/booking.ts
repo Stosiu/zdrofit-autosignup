@@ -15,10 +15,10 @@ export interface BookingCallbacks {
   onBookableNow(): void;
   onAlreadyBooked(): void;
   onWaitingStart(opensAt: string, countdown: string): void;
-  onCountdownTick(remaining: string, phase: 'idle' | 'approaching'): void;
+  onCountdownTick(remaining: string, phase: 'idle' | 'approaching' | 'imminent'): void;
   onRapidFireStart(): void;
   onAttempt(attempt: number, error?: string): void;
-  onBooked(attempt: number, status: string): void;
+  onBooked(attempt: number): void;
   onTimeout(attempts: number, durationSec: number): void;
 }
 
@@ -43,7 +43,7 @@ export async function scheduleAndBook(
     callbacks.onBookableNow();
     try {
       const result = await client.bookClass(classItem.Id, clubId);
-      callbacks.onBooked(1, result.Status);
+      callbacks.onBooked(1);
       return { attempt: 1, status: result.Status, durationMs: Date.now() - startTime };
     } catch (err) {
       if (isAlreadyBooked(err)) {
@@ -77,7 +77,15 @@ export async function scheduleAndBook(
     await sleep(1_000);
   }
 
-  // Phase 3: rapid-fire booking
+  // Phase 3: T-5s to T-0
+  while (true) {
+    const remaining = bookingOpensAt.getTime() - Date.now();
+    if (remaining <= 0) break;
+    callbacks.onCountdownTick(formatCountdown(remaining), 'imminent');
+    await sleep(1_000);
+  }
+
+  // Phase 4: rapid-fire booking
   callbacks.onRapidFireStart();
   const deadline = Date.now() + POLL_TIMEOUT_MS;
   let attempt = 0;
@@ -86,7 +94,7 @@ export async function scheduleAndBook(
     attempt++;
     try {
       const result = await client.bookClass(classItem.Id, clubId);
-      callbacks.onBooked(attempt, result.Status);
+      callbacks.onBooked(attempt);
       return { attempt, status: result.Status, durationMs: Date.now() - startTime };
     } catch (err) {
       if (isAlreadyBooked(err)) {

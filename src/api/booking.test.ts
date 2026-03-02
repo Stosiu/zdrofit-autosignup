@@ -30,15 +30,17 @@ function mockClient(overrides: Partial<ZdrofitApiClient> = {}): ZdrofitApiClient
   } as unknown as ZdrofitApiClient;
 }
 
-function mockCallbacks(): BookingCallbacks & { [K in keyof BookingCallbacks]: ReturnType<typeof vi.fn> } {
+type MockedCallbacks = { [K in keyof BookingCallbacks]: BookingCallbacks[K] & ReturnType<typeof vi.fn> };
+
+function mockCallbacks(): MockedCallbacks {
   return {
-    onBookableNow: vi.fn(),
-    onWaitingStart: vi.fn(),
-    onCountdownTick: vi.fn(),
-    onRapidFireStart: vi.fn(),
-    onAttempt: vi.fn(),
-    onBooked: vi.fn(),
-    onTimeout: vi.fn(),
+    onBookableNow: vi.fn<BookingCallbacks['onBookableNow']>(),
+    onWaitingStart: vi.fn<BookingCallbacks['onWaitingStart']>(),
+    onCountdownTick: vi.fn<BookingCallbacks['onCountdownTick']>(),
+    onRapidFireStart: vi.fn<BookingCallbacks['onRapidFireStart']>(),
+    onAttempt: vi.fn<BookingCallbacks['onAttempt']>(),
+    onBooked: vi.fn<BookingCallbacks['onBooked']>(),
+    onTimeout: vi.fn<BookingCallbacks['onTimeout']>(),
   };
 }
 

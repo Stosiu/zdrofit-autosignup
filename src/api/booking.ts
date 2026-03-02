@@ -60,29 +60,34 @@ export async function scheduleAndBook(
     callbacks.onWaitingStart(openTimeStr, formatCountdown(msUntilOpen));
   }
 
-  // Phase 1: > T-15s
-  while (true) {
-    const remaining = bookingOpensAt.getTime() - Date.now();
-    if (remaining <= 15_000) break;
-    const interval = Math.min(60_000, remaining - 15_000);
-    callbacks.onCountdownTick(formatCountdown(remaining), 'idle');
-    await sleep(interval);
-  }
-
-  // Phase 2: T-15s to T-5s
-  while (true) {
-    const remaining = bookingOpensAt.getTime() - Date.now();
-    if (remaining <= 5_000) break;
-    callbacks.onCountdownTick(formatCountdown(remaining), 'approaching');
-    await sleep(1_000);
-  }
-
-  // Phase 3: T-5s to T-0
+  // Countdown: adaptive intervals based on remaining time
   while (true) {
     const remaining = bookingOpensAt.getTime() - Date.now();
     if (remaining <= 0) break;
-    callbacks.onCountdownTick(formatCountdown(remaining), 'imminent');
-    await sleep(1_000);
+
+    let phase: 'idle' | 'approaching' | 'imminent';
+    let interval: number;
+
+    if (remaining > 10 * 60_000) {
+      // >10min: check every 5min
+      phase = 'idle';
+      interval = Math.min(5 * 60_000, remaining - 10 * 60_000);
+    } else if (remaining > 60_000) {
+      // 1min–10min: check every 1min
+      phase = 'idle';
+      interval = Math.min(60_000, remaining - 60_000);
+    } else if (remaining > 10_000) {
+      // 10s–1min: check every 10s
+      phase = 'approaching';
+      interval = Math.min(10_000, remaining - 10_000);
+    } else {
+      // <10s: check every 1s
+      phase = 'imminent';
+      interval = 1_000;
+    }
+
+    callbacks.onCountdownTick(formatCountdown(remaining), phase);
+    await sleep(Math.max(interval, 1_000));
   }
 
   // Phase 4: rapid-fire booking

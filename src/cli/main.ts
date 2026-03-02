@@ -135,9 +135,9 @@ const bookingCallbacks: BookingCallbacks = {
   },
   onCountdownTick(remaining, phase) {
     if (phase === 'idle') {
-      console.log(log.dim(`Waiting... booking opens in ${remaining} (checking every ~1min)`));
+      console.log(log.dim(`Waiting... booking opens in ${remaining}`));
     } else if (phase === 'approaching') {
-      console.log(`Almost there! Booking opens in ${log.warn(remaining)} (checking every 1s)`);
+      console.log(`Almost there! Booking opens in ${log.warn(remaining)}`);
     } else {
       console.log(log.error(`🔥 ${remaining} — get ready!`));
     }

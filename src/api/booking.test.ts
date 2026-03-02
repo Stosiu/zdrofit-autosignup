@@ -276,9 +276,7 @@ describe('scheduleAndBook', () => {
       const result = await promise;
       expect(result.status).toBe('Success');
 
-      // Verify the successful call happened within 500ms of the window opening
-      // bookClass was called multiple times (rapid-fire starts at T-5s)
-      // The successful call should be very close to T+10s
+      // Verify the successful call happened close to the window opening
       expect(result.durationMs).toBeLessThanOrEqual(11_000);
     });
   });

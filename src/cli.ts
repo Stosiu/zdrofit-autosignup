@@ -1,7 +1,8 @@
-import { input, password as passwordPrompt } from '@inquirer/prompts';
+import { input, password as passwordPrompt, confirm } from '@inquirer/prompts';
 import search from '@inquirer/search';
 import { ZdrofitApiClient } from '~/api-client.js';
-import { formatClassChoice } from '~/class-display.js';
+import { loadAccounts, saveAccount } from '~/accounts.js';
+import type { SavedAccount } from '~/accounts.js';
 import { log } from '~/log.js';
 import { flattenClasses } from '~/services/class.js';
 import { scheduleAndBook } from '~/services/booking.js';
@@ -9,8 +10,11 @@ import { DEFAULT_OPEN_HOUR } from '~/services/time.js';
 import type { BookingCallbacks } from '~/services/booking.js';
 import type { AuthConfig } from '~/config.js';
 import type { Club } from '~/types.js';
+import { classSearch, QUEUE_VALUE } from '~/class-search.js';
+import { accountSelect } from '~/account-select.js';
 
 const BASE_URL = 'https://zdrofit.perfectgym.pl/ClientPortal2';
+const NO_PREFIX = { prefix: '' };
 
 function parseClubArg(): number | undefined {
   const arg = process.argv.find((a) => a.startsWith('--club='));
@@ -19,15 +23,98 @@ function parseClubArg(): number | undefined {
   return Number.isNaN(val) ? undefined : val;
 }
 
-async function loginFlow(client: ZdrofitApiClient): Promise<void> {
-  const email = await input({ message: 'Email:' });
-  const password = await passwordPrompt({ message: 'Password:' });
+interface LoginResult {
+  email: string;
+  password: string;
+  name: string;
+}
+
+async function loginFlow(client: ZdrofitApiClient): Promise<LoginResult> {
+  const email = await input({ message: '📧 Email:', theme: NO_PREFIX });
+  const password = await passwordPrompt({ message: '🔑 Password:', theme: NO_PREFIX });
 
   const auth: AuthConfig = { credentials: { email, password } };
   const result = await client.authenticate(auth);
-  if (result?.User?.Member) {
-    console.log(`Logged in as: ${result.User.Member.FirstName} ${result.User.Member.LastName}`);
+  const member = result?.User?.Member;
+  const name = member ? `${member.FirstName} ${member.LastName}` : email;
+
+  if (member) {
+    console.log(`Logged in as: ${name}`);
   }
+
+  return { email, password, name };
+}
+
+async function offerSaveAccount(client: ZdrofitApiClient, loginResult: LoginResult): Promise<void> {
+  const shouldSave = await confirm({ message: '💾 Save this account for next time?', theme: NO_PREFIX });
+  if (shouldSave) {
+    await saveAccount({
+      email: loginResult.email,
+      password: loginResult.password,
+      token: client.getToken() ?? '',
+      name: loginResult.name,
+    });
+  }
+}
+
+async function tryTokenAuth(client: ZdrofitApiClient, account: SavedAccount): Promise<boolean> {
+  client.setTokens(account.token);
+  try {
+    await client.getAvailableClubs();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function loginWithSavedCredentials(client: ZdrofitApiClient, account: SavedAccount): Promise<boolean> {
+  try {
+    const auth: AuthConfig = { credentials: { email: account.email, password: account.password } };
+    const result = await client.authenticate(auth);
+    const member = result?.User?.Member;
+    const name = member ? `${member.FirstName} ${member.LastName}` : account.email;
+    console.log(`Logged in as: ${name}`);
+    await saveAccount({ ...account, token: client.getToken() ?? '', name });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function authFlow(client: ZdrofitApiClient): Promise<void> {
+  const accounts = await loadAccounts();
+
+  if (accounts.length === 0) {
+    const result = await loginFlow(client);
+    await offerSaveAccount(client, result);
+    return;
+  }
+
+  const choice = await accountSelect({ message: 'Choose account:', theme: NO_PREFIX, accounts });
+
+  if (choice === 'new') {
+    const result = await loginFlow(client);
+    await offerSaveAccount(client, result);
+    return;
+  }
+
+  const freshAccounts = await loadAccounts();
+  const account = freshAccounts.find((a) => a.email === choice)!;
+  console.log(`Authenticating as ${account.name}...`);
+
+  if (await tryTokenAuth(client, account)) {
+    console.log(`Logged in as: ${account.name}`);
+    return;
+  }
+
+  console.log('Token expired, re-authenticating...');
+  if (await loginWithSavedCredentials(client, account)) {
+    return;
+  }
+
+  console.log('Saved credentials failed. Please log in manually.');
+  const result = await loginFlow(client);
+  await offerSaveAccount(client, result);
 }
 
 async function selectClub(client: ZdrofitApiClient): Promise<number> {
@@ -42,7 +129,7 @@ async function selectClub(client: ZdrofitApiClient): Promise<number> {
   const choices = clubs.map((c: Club) => ({ name: `${c.FullName} (ID: ${c.Id})`, value: c.Id }));
   const clubId = await search<number>({
     message: '🏋️ Select club (type to filter):',
-    theme: { prefix: '' },
+    theme: NO_PREFIX,
     source: (term) => {
       if (!term) return choices;
       const lower = term.toLowerCase();
@@ -90,7 +177,7 @@ async function main() {
   console.log(log.header('=== Zdrofit CLI ===\n'));
 
   const client = new ZdrofitApiClient(BASE_URL);
-  await loginFlow(client);
+  await authFlow(client);
 
   const clubArg = parseClubArg();
   const clubId = clubArg ?? await selectClub(client);
@@ -105,20 +192,14 @@ async function main() {
     return;
   }
 
-  const choices = all.map((c) => ({
-    name: formatClassChoice(c),
-    value: c.Id,
-  }));
+  const classResult = await classSearch({ message: 'Pick a class:', theme: NO_PREFIX, classes: all });
 
-  const classId = await search<number>({
-    message: 'Pick a class (type to filter):',
-    theme: { prefix: '' },
-    source: (term) => {
-      if (!term) return choices;
-      const lower = term.toLowerCase();
-      return choices.filter((ch) => ch.name.toLowerCase().includes(lower));
-    },
-  });
+  if (classResult === QUEUE_VALUE) {
+    console.log('Queued. Exiting.');
+    process.exit(0);
+  }
+
+  const classId = classResult;
 
   const chosen = all.find((c) => c.Id === classId)!;
   const dateStr = new Date(chosen.StartTime).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' });

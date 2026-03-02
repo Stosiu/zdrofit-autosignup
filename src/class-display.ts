@@ -46,6 +46,10 @@ export function printClassTable(classes: ClassItem[]): void {
   console.log(log.dim(`\n${classes.length} classes total`));
 }
 
+export function formatDateLabel(date: Date): string {
+  return date.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' });
+}
+
 export function formatClassChoice(c: ClassItem): string {
   const time = formatClassTime(c.StartTime);
   const spots = `${c.BookingIndicator.Available}/${c.BookingIndicator.Limit}`;

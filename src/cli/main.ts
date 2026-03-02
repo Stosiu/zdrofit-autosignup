@@ -13,6 +13,7 @@ import { classSearch, QUEUE_VALUE } from './class-search.js';
 import { accountSelect } from './account-select.js';
 import { enableQuitListener, withPrompt } from './quit-listener.js';
 import { checkForUpdate, applyUpdate, cleanupOldBinary } from '~/api/updater.js';
+import figlet from 'figlet';
 import pkg from '../../package.json' with { type: 'json' };
 
 const BASE_URL = 'https://zdrofit.perfectgym.pl/ClientPortal2';
@@ -41,7 +42,7 @@ async function loginFlow(client: ZdrofitApiClient): Promise<LoginResult> {
   const name = member ? `${member.FirstName} ${member.LastName}` : email;
 
   if (member) {
-    console.log(`Logged in as: ${name}`);
+    console.log(`Logged in as ${log.info(name)}`);
   }
 
   return { email, password, name };
@@ -75,7 +76,7 @@ async function loginWithSavedCredentials(client: ZdrofitApiClient, account: Save
     const result = await client.authenticate(auth);
     const member = result?.User?.Member;
     const name = member ? `${member.FirstName} ${member.LastName}` : account.email;
-    console.log(`Logged in as: ${name}`);
+    console.log(`Session restored for ${log.info(name)}`);
     await saveAccount({ ...account, token: client.getToken() ?? '', name });
     return true;
   } catch {
@@ -102,19 +103,19 @@ async function authFlow(client: ZdrofitApiClient): Promise<string> {
 
   const freshAccounts = await loadAccounts();
   const account = freshAccounts.find((a) => a.email === choice)!;
-  console.log(`Authenticating as ${account.name}...`);
+  console.log(`Restoring session for ${log.info(account.name)}...`);
 
   if (await tryTokenAuth(client, account)) {
-    console.log(`Logged in as: ${account.name}`);
+    console.log(`Session restored for ${log.info(account.name)}`);
     return account.name;
   }
 
-  console.log('Token expired, re-authenticating...');
+  console.log(log.warn('Session expired, re-authenticating...'));
   if (await loginWithSavedCredentials(client, account)) {
     return account.name;
   }
 
-  console.log('Saved credentials failed. Please log in manually.');
+  console.log(log.error('Saved credentials failed. Please log in manually.'));
   const result = await loginFlow(client);
   await offerSaveAccount(client, result);
   return result.name;
@@ -221,7 +222,9 @@ async function main() {
     return;
   }
 
-  console.log(log.header('=== Zdrofit CLI ===\n'));
+  const art = figlet.textSync('zdrofit auto', { font: 'Calvin S' });
+  console.log(log.info(art));
+  console.log(`  ${log.dim(`v${pkg.version}`)}  ${log.warn('Please use responsibly. Do not abuse.')}\n`);
 
   await startupUpdateCheck();
 
@@ -265,7 +268,7 @@ async function main() {
     return;
   }
 
-  const classResult = await withPrompt(() => classSearch({ message: 'Pick a class:', theme: NO_PREFIX, classes: all }));
+  const classResult = await withPrompt(() => classSearch({ message: '🗓️  Pick a class:', theme: NO_PREFIX, classes: all, clubName }));
 
   if (classResult === QUEUE_VALUE) {
     console.log('Queued. Exiting.');
@@ -294,6 +297,22 @@ async function main() {
 }
 
 main().catch((error) => {
+  if (error instanceof Error && error.name === 'ExitPromptError') {
+    const goodbyes = [
+      'Bye! 👋 May your squats be deep and your rest days guilt-free.',
+      'Later! 💪 Remember: skipping leg day is not a personality trait.',
+      'See ya! 🏃 Your muscles will miss you more than you think.',
+      'Peace out! 🧘 Stretching counts as a workout. I said what I said.',
+      'Adios! 🔥 Go crush it — or crush a pizza. Both valid.',
+      'Ciao! 🏋️ The only bad workout is the one you... wait, you\'re leaving?',
+      'Bye! 🥤 Stay hydrated. Yes, coffee counts. Probably.',
+      'Catch you later! 💪 Your future self is already thanking you.',
+      'Off you go! 🎽 Remember: sore today, strong tomorrow, snacking tonight.',
+      'Toodles! 🏆 You\'re already lapping everyone on the couch.',
+    ];
+    console.log(`\n${goodbyes[Math.floor(Math.random() * goodbyes.length)]}`);
+    process.exit(0);
+  }
   console.error(log.error(`Fatal error: ${error instanceof Error ? error.message : error}`));
   process.exit(1);
 });

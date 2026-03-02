@@ -8,7 +8,7 @@ import {
   type ClassItem,
   type BookClassResponse,
 } from './types.js';
-import type { ClassSearchConfig, AuthConfig } from './config.js';
+import type { AuthConfig } from './config.js';
 
 export class ZdrofitApiClient {
   private baseUrl: string;
@@ -169,57 +169,8 @@ export class ZdrofitApiClient {
     return result;
   }
 
-  findMatchingClasses(
-    weeklyClasses: WeeklyClassesResponse,
-    searchConfig: ClassSearchConfig
-  ): ClassItem[] {
-    const matchingClasses: ClassItem[] = [];
-    const namePattern = searchConfig.nameContains.toLowerCase();
-
-    for (const zone of weeklyClasses.CalendarData) {
-      for (const hourBlock of zone.ClassesPerHour) {
-        for (const dayClasses of hourBlock.ClassesPerDay) {
-          for (const classItem of dayClasses) {
-            if (!this.matchesSearchCriteria(classItem, searchConfig, namePattern)) {
-              continue;
-            }
-            matchingClasses.push(classItem);
-          }
-        }
-      }
-    }
-
-    return matchingClasses.sort(
-      (a, b) => new Date(a.StartTime).getTime() - new Date(b.StartTime).getTime()
-    );
-  }
-
-  private matchesSearchCriteria(
-    classItem: ClassItem,
-    config: ClassSearchConfig,
-    namePattern: string
-  ): boolean {
-    if (!classItem.Name.toLowerCase().includes(namePattern)) {
-      return false;
-    }
-
-    const classHour = new Date(classItem.StartTime).getHours();
-    if (classHour < config.minHour || classHour > config.maxHour) {
-      return false;
-    }
-
-    if (!config.allowedStatuses.includes(classItem.Status)) {
-      return false;
-    }
-
-    if (
-      config.minAvailableSpots !== undefined &&
-      classItem.BookingIndicator.Available < config.minAvailableSpots
-    ) {
-      return false;
-    }
-
-    return true;
+  getToken(): string | null {
+    return this.jwtToken;
   }
 
   isAuthenticated(): boolean {

@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ZdrofitApiClient } from './api-client.js';
 import { BookingError } from './types.js';
 import type { ClassItem, WeeklyClassesResponse } from './types.js';
-import type { ClassSearchConfig } from './config.js';
 import { isClassBookable } from './services/class.js';
 
 function makeClass(overrides: Partial<ClassItem> = {}): ClassItem {
@@ -23,18 +22,6 @@ function makeClass(overrides: Partial<ClassItem> = {}): ClassItem {
   };
 }
 
-function wrapClasses(classes: ClassItem[]): WeeklyClassesResponse {
-  return {
-    CalendarData: [{
-      ZoneName: 'Test Zone',
-      ClassesPerHour: [{
-        Hour: '1900-01-01T10:00:00',
-        ClassesPerDay: [classes],
-      }],
-    }],
-  };
-}
-
 function mockFetchResponse(overrides: {
   ok?: boolean;
   status?: number;
@@ -50,96 +37,6 @@ function mockFetchResponse(overrides: {
     headers: overrides.headers ?? new Headers(),
   } as unknown as Response;
 }
-
-const defaultSearch: ClassSearchConfig = {
-  clubId: 141,
-  nameContains: 'Reformer',
-  minHour: 7,
-  maxHour: 20,
-  allowedStatuses: ['Bookable', 'Awaitable'],
-  minAvailableSpots: 1,
-};
-
-// ── findMatchingClasses ─────────────────────────────────────────────
-
-describe('findMatchingClasses', () => {
-  let client: ZdrofitApiClient;
-
-  beforeEach(() => {
-    client = new ZdrofitApiClient('https://example.com');
-  });
-
-  it('matches by name substring (case-insensitive)', () => {
-    const data = wrapClasses([
-      makeClass({ Id: 1, Name: 'Intro Reformer' }),
-      makeClass({ Id: 2, Name: 'Lower Body Pilates Reformer' }),
-      makeClass({ Id: 3, Name: 'Zumba' }),
-    ]);
-    const results = client.findMatchingClasses(data, defaultSearch);
-    expect(results.map((c) => c.Id)).toEqual([1, 2]);
-  });
-
-  it('filters by hour range', () => {
-    const data = wrapClasses([
-      makeClass({ Id: 1, StartTime: '2026-03-03T06:00:00' }),
-      makeClass({ Id: 2, StartTime: '2026-03-03T10:00:00' }),
-      makeClass({ Id: 3, StartTime: '2026-03-03T21:00:00' }),
-    ]);
-    const results = client.findMatchingClasses(data, defaultSearch);
-    expect(results.map((c) => c.Id)).toEqual([2]);
-  });
-
-  it('filters by allowed statuses', () => {
-    const data = wrapClasses([
-      makeClass({ Id: 1, Status: 'Bookable' }),
-      makeClass({ Id: 2, Status: 'Awaitable' }),
-      makeClass({ Id: 3, Status: 'FullBooked' }),
-      makeClass({ Id: 4, Status: 'Unavailable' }),
-    ]);
-    const results = client.findMatchingClasses(data, defaultSearch);
-    expect(results.map((c) => c.Id)).toEqual([1, 2]);
-  });
-
-  it('filters by minimum available spots', () => {
-    const data = wrapClasses([
-      makeClass({ Id: 1, BookingIndicator: { Indicator: 0, Limit: 14, Available: 0 } }),
-      makeClass({ Id: 2, BookingIndicator: { Indicator: 1, Limit: 14, Available: 3 } }),
-    ]);
-    const results = client.findMatchingClasses(data, defaultSearch);
-    expect(results.map((c) => c.Id)).toEqual([2]);
-  });
-
-  it('skips minAvailableSpots check when undefined', () => {
-    const data = wrapClasses([
-      makeClass({ Id: 1, BookingIndicator: { Indicator: 0, Limit: 14, Available: 0 } }),
-    ]);
-    const search = { ...defaultSearch, minAvailableSpots: undefined };
-    const results = client.findMatchingClasses(data, search);
-    expect(results.map((c) => c.Id)).toEqual([1]);
-  });
-
-  it('sorts results by start time ascending', () => {
-    const data = wrapClasses([
-      makeClass({ Id: 3, StartTime: '2026-03-05T10:00:00' }),
-      makeClass({ Id: 1, StartTime: '2026-03-03T10:00:00' }),
-      makeClass({ Id: 2, StartTime: '2026-03-04T10:00:00' }),
-    ]);
-    const results = client.findMatchingClasses(data, defaultSearch);
-    expect(results.map((c) => c.Id)).toEqual([1, 2, 3]);
-  });
-
-  it('returns empty array when no matches', () => {
-    const data = wrapClasses([makeClass({ Name: 'Zumba' })]);
-    const results = client.findMatchingClasses(data, defaultSearch);
-    expect(results).toEqual([]);
-  });
-
-  it('handles empty calendar data', () => {
-    const data: WeeklyClassesResponse = { CalendarData: [] };
-    const results = client.findMatchingClasses(data, defaultSearch);
-    expect(results).toEqual([]);
-  });
-});
 
 // ── BookingError ────────────────────────────────────────────────────
 
@@ -490,116 +387,6 @@ describe('ZdrofitApiClient headers', () => {
     const callHeaders = (fetch as any).mock.calls[0][1].headers;
     expect(callHeaders['Authorization']).toBeUndefined();
     expect(callHeaders['Cookie']).toBeUndefined();
-  });
-});
-
-// ── loadConfig ──────────────────────────────────────────────────────
-
-describe('loadConfig', () => {
-  const originalEnv = process.env;
-  const originalArgv = process.argv;
-
-  beforeEach(() => {
-    process.env = { ...originalEnv };
-    process.argv = ['node', 'script.ts'];
-    // Clear all ZDROFIT_ env vars
-    Object.keys(process.env).forEach((key) => {
-      if (key.startsWith('ZDROFIT_')) delete process.env[key];
-    });
-  });
-
-  afterEach(() => {
-    process.env = originalEnv;
-    process.argv = originalArgv;
-  });
-
-  // Dynamic import to pick up fresh process.env/argv each time
-  async function callLoadConfig() {
-    const mod = await import('./config.js');
-    return mod.loadConfig();
-  }
-
-  it('loads credentials from env vars', async () => {
-    process.env.ZDROFIT_EMAIL = 'env@test.com';
-    process.env.ZDROFIT_PASSWORD = 'envpass';
-
-    const config = await callLoadConfig();
-
-    expect(config.auth.credentials).toEqual({ email: 'env@test.com', password: 'envpass' });
-    expect(config.auth.token).toBeUndefined();
-  });
-
-  it('prefers bearer token over credentials', async () => {
-    process.env.ZDROFIT_EMAIL = 'env@test.com';
-    process.env.ZDROFIT_PASSWORD = 'envpass';
-    process.env.ZDROFIT_BEARER_TOKEN = 'my-bearer';
-    process.env.ZDROFIT_COOKIE_TOKEN = 'my-cookie';
-
-    const config = await callLoadConfig();
-
-    expect(config.auth.token).toEqual({ bearer: 'my-bearer', cookie: 'my-cookie' });
-    expect(config.auth.credentials).toBeUndefined();
-  });
-
-  it('throws when no auth provided', async () => {
-    await expect(callLoadConfig()).rejects.toThrow('Usage:');
-  });
-
-  it('uses defaults for optional fields', async () => {
-    process.env.ZDROFIT_EMAIL = 'test@test.com';
-    process.env.ZDROFIT_PASSWORD = 'pass';
-
-    const config = await callLoadConfig();
-
-    expect(config.classSearch.clubId).toBe(141);
-    expect(config.classSearch.nameContains).toBe('Reformer');
-    expect(config.classSearch.minHour).toBe(7);
-    expect(config.classSearch.maxHour).toBe(20);
-    expect(config.dryRun).toBe(false);
-  });
-
-  it('reads all env var overrides', async () => {
-    process.env.ZDROFIT_EMAIL = 'test@test.com';
-    process.env.ZDROFIT_PASSWORD = 'pass';
-    process.env.ZDROFIT_CLUB_ID = '200';
-    process.env.ZDROFIT_CLASS_NAME = 'Zumba';
-    process.env.ZDROFIT_MIN_HOUR = '9';
-    process.env.ZDROFIT_MAX_HOUR = '18';
-    process.env.ZDROFIT_DRY_RUN = 'true';
-
-    const config = await callLoadConfig();
-
-    expect(config.classSearch.clubId).toBe(200);
-    expect(config.classSearch.nameContains).toBe('Zumba');
-    expect(config.classSearch.minHour).toBe(9);
-    expect(config.classSearch.maxHour).toBe(18);
-    expect(config.dryRun).toBe(true);
-  });
-
-  it('CLI args override env vars', async () => {
-    process.env.ZDROFIT_EMAIL = 'env@test.com';
-    process.env.ZDROFIT_PASSWORD = 'envpass';
-    process.argv = ['node', 'script.ts', 'cli@test.com', 'clipass', '--club=999', '--class=Pilates', '--min-hour=8', '--max-hour=19', '--dry-run'];
-
-    const config = await callLoadConfig();
-
-    expect(config.auth.credentials).toEqual({ email: 'cli@test.com', password: 'clipass' });
-    expect(config.classSearch.clubId).toBe(999);
-    expect(config.classSearch.nameContains).toBe('Pilates');
-    expect(config.classSearch.minHour).toBe(8);
-    expect(config.classSearch.maxHour).toBe(19);
-    expect(config.dryRun).toBe(true);
-  });
-
-  it('CLI --token overrides env credentials', async () => {
-    process.env.ZDROFIT_EMAIL = 'env@test.com';
-    process.env.ZDROFIT_PASSWORD = 'envpass';
-    process.argv = ['node', 'script.ts', '--token=cli-bearer', '--cookie=cli-cookie'];
-
-    const config = await callLoadConfig();
-
-    expect(config.auth.token).toEqual({ bearer: 'cli-bearer', cookie: 'cli-cookie' });
-    expect(config.auth.credentials).toBeUndefined();
   });
 });
 

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
-import { rename, unlink, chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { rename, unlink, chmod, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createWriteStream } from 'node:fs';

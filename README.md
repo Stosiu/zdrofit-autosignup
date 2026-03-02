@@ -37,30 +37,3 @@ The CLI will:
 npm test                           # all tests
 npx vitest run src/unit.test.ts    # unit tests only
 ```
-
-## Project Structure
-
-```
-src/
-  cli.ts                 # Entry point — prompts, terminal I/O only
-  api-client.ts          # HTTP client for Zdrofit ClientPortal API
-  types.ts               # Shared type definitions
-  services/
-    booking.ts           # scheduleAndBook orchestration (I/O-decoupled via callbacks)
-    class.ts             # flattenClasses, isClassBookable
-    time.ts              # getWarsawOpeningTimeUTC, sleep, formatCountdown
-  class-display.ts       # Terminal formatting helpers
-  log.ts                 # Chalk-based colored logging
-  config.ts              # Config loading from env vars / CLI args
-```
-
-Business logic lives in `src/services/` as plain functions, decoupled from terminal I/O. The CLI wires callbacks for console output. Services are reusable from any entry point (future API server, tests, etc.).
-
-## Tech Stack
-
-- TypeScript + Node.js (ES modules)
-- Vitest for testing
-- oxlint for linting
-- Native `fetch` API (no HTTP client dependencies)
-- Inquirer for interactive prompts
-- Chalk for terminal colors

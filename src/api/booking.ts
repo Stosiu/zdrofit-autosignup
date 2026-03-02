@@ -1,10 +1,11 @@
 import type { ZdrofitApiClient } from './client.js';
 import type { ClassItem } from './types.js';
 import { BookingError } from './types.js';
-import { getWarsawOpeningTimeUTC, sleep, formatCountdown } from './time.js';
+import { sleep, formatCountdown } from './time.js';
 
 const POLL_TIMEOUT_MS = 3 * 60 * 1000;
 const RAPID_FIRE_INTERVAL_MS = 500;
+const BOOKING_WINDOW_MS = 48 * 60 * 60 * 1000;
 
 function isAlreadyBooked(err: unknown): boolean {
   return err instanceof BookingError && err.body.Errors?.some((e) => e.Code === 'AlreadyBooked') === true;
@@ -13,7 +14,7 @@ function isAlreadyBooked(err: unknown): boolean {
 export interface BookingCallbacks {
   onBookableNow(): void;
   onAlreadyBooked(): void;
-  onWaitingStart(opensAt: string, countdown: string, openHour: number): void;
+  onWaitingStart(opensAt: string, countdown: string): void;
   onCountdownTick(remaining: string, phase: 'idle' | 'approaching'): void;
   onRapidFireStart(): void;
   onAttempt(attempt: number, error?: string): void;
@@ -31,12 +32,11 @@ export async function scheduleAndBook(
   client: ZdrofitApiClient,
   classItem: ClassItem,
   clubId: number,
-  openHour: number,
   callbacks: BookingCallbacks,
 ): Promise<BookingResult> {
   const startTime = Date.now();
   const classDate = new Date(classItem.StartTime);
-  const bookingOpensAt = getWarsawOpeningTimeUTC(openHour, classDate);
+  const bookingOpensAt = new Date(classDate.getTime() - BOOKING_WINDOW_MS);
   const now = new Date();
 
   if (classItem.Status === 'Bookable' || classItem.Status === 'Awaitable') {
@@ -57,7 +57,7 @@ export async function scheduleAndBook(
   const msUntilOpen = bookingOpensAt.getTime() - now.getTime();
   if (msUntilOpen > 0) {
     const openTimeStr = bookingOpensAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    callbacks.onWaitingStart(openTimeStr, formatCountdown(msUntilOpen), openHour);
+    callbacks.onWaitingStart(openTimeStr, formatCountdown(msUntilOpen));
   }
 
   // Phase 1: > T-15s

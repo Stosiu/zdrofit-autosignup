@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatCountdown, sleep, getWarsawOpeningTimeUTC } from './time.js';
+import { formatCountdown, sleep } from './time.js';
 
 describe('formatCountdown', () => {
   it('formats seconds only', () => {
@@ -33,33 +33,5 @@ describe('sleep', () => {
     await sleep(50);
     const elapsed = Date.now() - start;
     expect(elapsed).toBeGreaterThanOrEqual(40);
-  });
-});
-
-describe('getWarsawOpeningTimeUTC', () => {
-  it('returns a Date object', () => {
-    const result = getWarsawOpeningTimeUTC(6);
-    expect(result).toBeInstanceOf(Date);
-  });
-
-  it('uses the provided date for calculation', () => {
-    const targetDate = new Date('2026-03-15T10:00:00Z');
-    const result = getWarsawOpeningTimeUTC(6, targetDate);
-    expect(result.getTime()).toBeLessThan(targetDate.getTime());
-  });
-
-  it('returns different times for different open hours', () => {
-    const date = new Date('2026-03-15T10:00:00Z');
-    const early = getWarsawOpeningTimeUTC(6, date);
-    const late = getWarsawOpeningTimeUTC(10, date);
-    expect(late.getTime()).toBeGreaterThan(early.getTime());
-  });
-
-  it('opening time difference matches hour difference', () => {
-    const date = new Date('2026-03-15T10:00:00Z');
-    const hour6 = getWarsawOpeningTimeUTC(6, date);
-    const hour8 = getWarsawOpeningTimeUTC(8, date);
-    const diffHours = (hour8.getTime() - hour6.getTime()) / (1000 * 60 * 60);
-    expect(diffHours).toBe(2);
   });
 });

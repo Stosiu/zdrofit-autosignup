@@ -23,7 +23,7 @@ src/
     booking.ts          # scheduleAndBook orchestration (I/O-decoupled via callbacks)
     class.ts            # flattenClasses, isClassBookable
     class.test.ts       # Class filtering/bookability tests
-    time.ts             # getWarsawOpeningTimeUTC, sleep, formatCountdown
+    time.ts             # sleep, formatCountdown
   cli/
     main.ts             # Entry point — prompts, terminal I/O only
     accounts.ts         # Saved account persistence (~/.zdrofit-accounts.json)
@@ -72,4 +72,4 @@ Output binaries: `dist/zdrofit-mac`, `dist/zdrofit.exe`
 - Import extensions use `.js` (NodeNext module resolution)
 - No default exports
 - `BookingError` is the typed error for API booking failures
-- Booking window opens at 6:00 Warsaw time on the class date (`DEFAULT_OPEN_HOUR`)
+- Booking window opens 48 hours before the class start time (`BOOKING_WINDOW_MS`)

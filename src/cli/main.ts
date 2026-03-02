@@ -7,7 +7,6 @@ import type { SavedAccount } from './accounts.js';
 import { log } from './log.js';
 import { flattenClasses } from '~/api/class.js';
 import { scheduleAndBook } from '~/api/booking.js';
-import { DEFAULT_OPEN_HOUR } from '~/api/time.js';
 import type { BookingCallbacks, BookingResult } from '~/api/booking.js';
 import type { AuthConfig } from '~/api/types.js';
 import { classSearch, QUEUE_VALUE, CLASS_BACK_VALUE } from './class-search.js';
@@ -129,8 +128,8 @@ const bookingCallbacks: BookingCallbacks = {
   onAlreadyBooked() {
     console.log(log.warn('\nYou have already booked this class.'));
   },
-  onWaitingStart(opensAt, countdown, openHour) {
-    console.log(`Booking opens at ${log.info(opensAt)} (${openHour}:00 Warsaw time on class date)`);
+  onWaitingStart(opensAt, countdown) {
+    console.log(`Booking opens at ${log.info(opensAt)} (48h before class)`);
     console.log(`Waiting ${countdown}...\n`);
   },
   onCountdownTick(remaining, phase) {
@@ -302,7 +301,7 @@ async function main() {
     const timeStr = new Date(chosen.StartTime).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
     console.log(`\nSelected: ${log.className(chosen.Name)} — ${dateStr} ${timeStr} [${chosen.Status}]\n`);
 
-    const result = await scheduleAndBook(client, chosen, clubId, DEFAULT_OPEN_HOUR, bookingCallbacks);
+    const result = await scheduleAndBook(client, chosen, clubId, bookingCallbacks);
 
     if (result.status === 'AlreadyBooked') {
       continue;

@@ -1,5 +1,5 @@
 import { log } from './log.js';
-import type { ClassItem, ClassStatus } from '~/core/types.js';
+import type { ClassItem } from '~/core/types.js';
 
 export function statusColor(status: string): (text: string) => string {
   switch (status) {

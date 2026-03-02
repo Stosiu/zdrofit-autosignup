@@ -10,10 +10,12 @@ function makeClass(overrides: Partial<ClassItem> = {}): ClassItem {
     Name: 'Yoga',
     StartTime: '2026-03-02T10:00:00',
     Duration: '00:45:00',
-    BookingIndicator: { Available: 5, Limit: 20 },
+    BookingIndicator: { Indicator: 0, Available: 5, Limit: 20 },
     Trainer: 'John',
     Users: [],
     HasRelatives: false,
+    AllowBookSeatNumber: false,
+    IsClassAvailableOnline: true,
     ...overrides,
   };
 }

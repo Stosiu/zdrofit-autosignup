@@ -12,6 +12,8 @@ import type { AuthConfig, Club } from '~/api/types.js';
 import { classSearch, QUEUE_VALUE } from './class-search.js';
 import { accountSelect } from './account-select.js';
 import { enableQuitListener, withPrompt } from './quit-listener.js';
+import { checkForUpdate, applyUpdate, cleanupOldBinary } from '~/api/updater.js';
+import pkg from '../../package.json' with { type: 'json' };
 
 const BASE_URL = 'https://zdrofit.perfectgym.pl/ClientPortal2';
 const NO_PREFIX = { prefix: '' };
@@ -81,13 +83,13 @@ async function loginWithSavedCredentials(client: ZdrofitApiClient, account: Save
   }
 }
 
-async function authFlow(client: ZdrofitApiClient): Promise<void> {
+async function authFlow(client: ZdrofitApiClient): Promise<string> {
   const accounts = await loadAccounts();
 
   if (accounts.length === 0) {
     const result = await loginFlow(client);
     await offerSaveAccount(client, result);
-    return;
+    return result.name;
   }
 
   const choice = await withPrompt(() => accountSelect({ message: 'Choose account:', theme: NO_PREFIX, accounts }));
@@ -95,7 +97,7 @@ async function authFlow(client: ZdrofitApiClient): Promise<void> {
   if (choice === 'new') {
     const result = await loginFlow(client);
     await offerSaveAccount(client, result);
-    return;
+    return result.name;
   }
 
   const freshAccounts = await loadAccounts();
@@ -104,40 +106,18 @@ async function authFlow(client: ZdrofitApiClient): Promise<void> {
 
   if (await tryTokenAuth(client, account)) {
     console.log(`Logged in as: ${account.name}`);
-    return;
+    return account.name;
   }
 
   console.log('Token expired, re-authenticating...');
   if (await loginWithSavedCredentials(client, account)) {
-    return;
+    return account.name;
   }
 
   console.log('Saved credentials failed. Please log in manually.');
   const result = await loginFlow(client);
   await offerSaveAccount(client, result);
-}
-
-async function selectClub(client: ZdrofitApiClient): Promise<number> {
-  const clubs = await client.getAvailableClubs();
-
-  if (clubs.length === 1) {
-    console.log(`Club: ${log.info(clubs[0].FullName)}`);
-    return clubs[0].Id;
-  }
-
-  console.log();
-  const choices = clubs.map((c: Club) => ({ name: `${c.FullName} (ID: ${c.Id})`, value: c.Id }));
-  const clubId = await withPrompt(() => search<number>({
-    message: '🏋️ Select club (type to filter):',
-    theme: NO_PREFIX,
-    source: (term) => {
-      if (!term) return choices;
-      const lower = term.toLowerCase();
-      return choices.filter((ch) => ch.name.toLowerCase().includes(lower));
-    },
-  }));
-
-  return clubId;
+  return result.name;
 }
 
 const bookingCallbacks: BookingCallbacks = {
@@ -173,15 +153,72 @@ const bookingCallbacks: BookingCallbacks = {
   },
 };
 
+async function handleUpdate(): Promise<void> {
+  console.log(`Current version: ${pkg.version}`);
+  console.log('Checking for updates...');
+  const result = await checkForUpdate(pkg.version);
+
+  if (!result.available || !result.info) {
+    console.log('Already up to date.');
+    return;
+  }
+
+  console.log(`Downloading ${result.info.version}...`);
+  await applyUpdate(result.info);
+  console.log(log.success(`Updated to ${result.info.version}. Restart to use the new version.`));
+}
+
+async function startupUpdateCheck(): Promise<void> {
+  try {
+    const result = await checkForUpdate(pkg.version);
+    if (result.available && result.latest) {
+      console.log(log.warn(`Update available: ${pkg.version} → ${result.latest} — run with --update to install\n`));
+    }
+  } catch {}
+}
+
 async function main() {
   enableQuitListener();
+  await cleanupOldBinary();
+
+  if (process.argv.includes('--update')) {
+    await handleUpdate();
+    return;
+  }
+
   console.log(log.header('=== Zdrofit CLI ===\n'));
 
-  const client = new ZdrofitApiClient(BASE_URL);
-  await authFlow(client);
+  await startupUpdateCheck();
 
+  const client = new ZdrofitApiClient(BASE_URL);
+  const accountName = await authFlow(client);
+
+  const clubs = await client.getAvailableClubs();
   const clubArg = parseClubArg();
-  const clubId = clubArg ?? await selectClub(client);
+  let clubId: number;
+  let clubName: string;
+
+  if (clubArg) {
+    clubId = clubArg;
+    clubName = clubs.find(c => c.Id === clubArg)?.FullName ?? `Club ${clubArg}`;
+  } else if (clubs.length === 1) {
+    clubId = clubs[0].Id;
+    clubName = clubs[0].FullName;
+    console.log(`Club: ${log.info(clubName)}`);
+  } else {
+    console.log();
+    const choices = clubs.map((c: Club) => ({ name: `${c.FullName} (ID: ${c.Id})`, value: c.Id }));
+    clubId = await withPrompt(() => search<number>({
+      message: '🏋️ Select club (type to filter):',
+      theme: NO_PREFIX,
+      source: (term) => {
+        if (!term) return choices;
+        const lower = term.toLowerCase();
+        return choices.filter((ch) => ch.name.toLowerCase().includes(lower));
+      },
+    }));
+    clubName = clubs.find(c => c.Id === clubId)!.FullName;
+  }
 
   console.log('\nFetching classes...\n');
   const weeklyClasses = await client.getWeeklyClasses(clubId, 6);

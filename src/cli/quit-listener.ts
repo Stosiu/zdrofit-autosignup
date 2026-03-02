@@ -33,7 +33,7 @@ export function enableQuitListener(): void {
   process.stdin.on('data', onData);
 }
 
-export function disableQuitListener(): void {
+function disableQuitListener(): void {
   if (!onData) return;
   process.stdin.removeListener('data', onData);
   process.stdin.setRawMode(false);

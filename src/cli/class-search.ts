@@ -17,10 +17,9 @@ import { formatDateLabel, statusColor, pad } from './class-display.js';
 import { quit } from './quit-listener.js';
 import type { ClassItem } from '~/core/types.js';
 
-const QUEUE_VALUE = Symbol('queue');
 const BACK_VALUE = Symbol('back');
-export type ClassSearchResult = number | typeof QUEUE_VALUE | typeof BACK_VALUE;
-export { QUEUE_VALUE, BACK_VALUE as CLASS_BACK_VALUE };
+export type ClassSearchResult = number | typeof BACK_VALUE;
+export { BACK_VALUE as CLASS_BACK_VALUE };
 
 interface ClassSearchConfig {
   message: string;
@@ -106,8 +105,6 @@ export const classSearch = createPrompt<ClassSearchResult, ClassSearchConfig>((c
       name: formatChoice(c),
       disabled: false as const,
     }));
-    choices.push(new Separator());
-    choices.push({ value: QUEUE_VALUE, name: 'Queue & quit', disabled: false as const });
     return choices;
   }, [currentDate, searchTerm, config.classes]);
 
@@ -183,7 +180,7 @@ export const classSearch = createPrompt<ClassSearchResult, ClassSearchConfig>((c
   });
 
   if (status === 'done' && selectedChoice) {
-    const label = selectedChoice.value === QUEUE_VALUE ? 'Queue & quit' : selectedChoice.name;
+    const label = selectedChoice.name;
     return [prefix, theme.style.message(config.message, status), theme.style.answer(label)]
       .filter(Boolean)
       .join(' ')
@@ -220,7 +217,7 @@ export const classSearch = createPrompt<ClassSearchResult, ClassSearchConfig>((c
     ['\u2190\u2192', 'date'],
     ['\u2191\u2193', 'navigate'],
     ['\u23CE', 'select'],
-    ['bksp', 'back'],
+    ['bksp', 'clubs'],
     ['esc', searchTerm ? 'clear' : 'quit'],
   ]);
 

@@ -10,12 +10,12 @@ import { scheduleAndBook } from '~/core/booking.js';
 import type { BookingCallbacks, BookingResult } from '~/core/booking.js';
 import { RELEASES_PAGE } from '~/core/updater.js';
 import type { AuthConfig } from '~/core/types.js';
-import { classSearch, QUEUE_VALUE, CLASS_BACK_VALUE } from './class-search.js';
+import { classSearch, CLASS_BACK_VALUE } from './class-search.js';
 import { accountSelect } from './account-select.js';
 import { enableQuitListener, withPrompt, quit } from './quit-listener.js';
 import { checkForUpdate, applyUpdate, cleanupOldBinary } from '~/core/updater.js';
 import figlet from 'figlet';
-import calvinS from 'figlet/importable-fonts/Calvin S.js';
+import ansiShadow from 'figlet/importable-fonts/ANSI Shadow.js';
 import pkg from '../../package.json' with { type: 'json' };
 
 const BASE_URL = 'https://zdrofit.perfectgym.pl/ClientPortal2';
@@ -249,8 +249,8 @@ async function main() {
     return;
   }
 
-  figlet.parseFont('Calvin S', calvinS);
-  const art = figlet.textSync('zdrofit auto', { font: 'Calvin S' });
+  figlet.parseFont('ANSI Shadow', ansiShadow);
+  const art = figlet.textSync('zdrofit auto', { font: 'ANSI Shadow' });
   console.log(log.info(art));
   console.log(`  ${log.dim(`v${pkg.version}`)}  ${log.warn('Please use responsibly. Do not abuse.')}\n`);
 
@@ -313,11 +313,6 @@ async function main() {
 
     if (classResult === CLASS_BACK_VALUE) {
       continue;
-    }
-
-    if (classResult === QUEUE_VALUE) {
-      console.log('Queued. Exiting.');
-      process.exit(0);
     }
 
     const classId = classResult as number;

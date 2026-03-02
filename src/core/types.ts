@@ -89,11 +89,6 @@ export interface WeeklyClassesResponse {
   CalendarData: CalendarZone[];
 }
 
-export interface BookClassRequest {
-  classId: number;
-  clubId: string;
-}
-
 export interface BookClassErrorDetail {
   Message: string;
   Property: string | null;

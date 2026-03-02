@@ -40,3 +40,70 @@ jobs:
           files: |
             dist/zdrofit-mac.zip
             dist/zdrofit.exe
+
+      - name: Upload demo GIF to BunnyCDN
+        env:
+          BUNNY_PASSWORD: ${{ secrets.BUNNYCDN_STORAGE_PASSWORD }}
+        run: |
+          CDN_BASE="https://storage.bunnycdn.com/digital-bunch-website/zdrofit-autosignup"
+
+          curl -sf -X PUT "$CDN_BASE/demo.gif" \
+            -H "AccessKey: $BUNNY_PASSWORD" \
+            -H "Content-Type: image/gif" \
+            --data-binary @.github/demo.gif
+
+      - name: Upload to BunnyCDN (versioned)
+        env:
+          BUNNY_PASSWORD: ${{ secrets.BUNNYCDN_STORAGE_PASSWORD }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          CDN_BASE="https://storage.bunnycdn.com/digital-bunch-website/zdrofit-autosignup"
+
+          curl -sf -X PUT "$CDN_BASE/$VERSION/zdrofit-mac.zip" \
+            -H "AccessKey: $BUNNY_PASSWORD" \
+            -H "Content-Type: application/octet-stream" \
+            --data-binary @dist/zdrofit-mac.zip
+
+          curl -sf -X PUT "$CDN_BASE/$VERSION/zdrofit.exe" \
+            -H "AccessKey: $BUNNY_PASSWORD" \
+            -H "Content-Type: application/octet-stream" \
+            --data-binary @dist/zdrofit.exe
+
+      - name: Upload to BunnyCDN (latest)
+        env:
+          BUNNY_PASSWORD: ${{ secrets.BUNNYCDN_STORAGE_PASSWORD }}
+        run: |
+          CDN_BASE="https://storage.bunnycdn.com/digital-bunch-website/zdrofit-autosignup"
+
+          curl -sf -X PUT "$CDN_BASE/latest/zdrofit-mac.zip" \
+            -H "AccessKey: $BUNNY_PASSWORD" \
+            -H "Content-Type: application/octet-stream" \
+            --data-binary @dist/zdrofit-mac.zip
+
+          curl -sf -X PUT "$CDN_BASE/latest/zdrofit.exe" \
+            -H "AccessKey: $BUNNY_PASSWORD" \
+            -H "Content-Type: application/octet-stream" \
+            --data-binary @dist/zdrofit.exe
+
+      - name: Upload latest.json
+        env:
+          BUNNY_PASSWORD: ${{ secrets.BUNNYCDN_STORAGE_PASSWORD }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          CDN_BASE="https://storage.bunnycdn.com/digital-bunch-website/zdrofit-autosignup"
+          CDN_PUBLIC="https://cdn.stosiu.dev/zdrofit-autosignup"
+
+          cat > latest.json <<EOF
+          {
+            "version": "$VERSION",
+            "downloads": {
+              "darwin": "$CDN_PUBLIC/$VERSION/zdrofit-mac.zip",
+              "win32": "$CDN_PUBLIC/$VERSION/zdrofit.exe"
+            }
+          }
+          EOF
+
+          curl -sf -X PUT "$CDN_BASE/latest.json" \
+            -H "AccessKey: $BUNNY_PASSWORD" \
+            -H "Content-Type: application/json" \
+            --data-binary @latest.json

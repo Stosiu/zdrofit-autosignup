@@ -6,9 +6,13 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createWriteStream } from 'node:fs';
 
-const GITHUB_REPO = 'Stosiu/zdrofit-autosignup';
-const RELEASES_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
+const MANIFEST_URL = 'https://cdn.stosiu.dev/zdrofit-autosignup/latest.json';
 const CHECK_TIMEOUT_MS = 3000;
+
+interface VersionManifest {
+  version: string;
+  downloads: Record<string, string>;
+}
 
 export interface UpdateInfo {
   version: string;
@@ -24,7 +28,7 @@ export interface UpdateCheckResult {
   error?: string;
 }
 
-export const RELEASES_PAGE = `https://github.com/${GITHUB_REPO}/releases`;
+export const RELEASES_PAGE = 'https://zdrofit.stosiu.dev';
 
 export function isNewerVersion(current: string, latest: string): boolean {
   const parse = (v: string) => v.replace(/^v/, '').split('.').map(Number);
@@ -35,47 +39,31 @@ export function isNewerVersion(current: string, latest: string): boolean {
   return lPatch > cPatch;
 }
 
-export function selectAssetUrl(
-  assets: Array<{ name: string; browser_download_url: string }>,
-  platform: string,
-): UpdateInfo | null {
-  if (platform === 'darwin') {
-    const zip = assets.find((a) => a.name === 'zdrofit-mac.zip');
-    if (zip) return { version: '', assetUrl: zip.browser_download_url, isZip: true };
-  }
-  if (platform === 'win32') {
-    const exe = assets.find((a) => a.name === 'zdrofit.exe');
-    if (exe) return { version: '', assetUrl: exe.browser_download_url, isZip: false };
-  }
-  return null;
-}
-
 export async function checkForUpdate(currentVersion: string): Promise<UpdateCheckResult> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS);
 
   try {
-    const res = await fetch(RELEASES_URL, {
-      headers: { Accept: 'application/vnd.github.v3+json', 'User-Agent': 'zdrofit-autosignup' },
+    const res = await fetch(MANIFEST_URL, {
       signal: controller.signal,
     });
 
     if (!res.ok) {
-      throw new Error(`GitHub API returned ${res.status}`);
+      throw new Error(`CDN returned ${res.status}`);
     }
 
-    const data = (await res.json()) as { tag_name: string; assets: Array<{ name: string; browser_download_url: string }> };
-    const latest = data.tag_name;
+    const manifest = (await res.json()) as VersionManifest;
+    const latest = manifest.version;
 
     if (!isNewerVersion(currentVersion, latest)) {
       return { available: false, current: currentVersion, latest };
     }
 
-    const asset = selectAssetUrl(data.assets, process.platform);
-    if (!asset) return { available: false, current: currentVersion, latest };
+    const assetUrl = manifest.downloads[process.platform];
+    if (!assetUrl) return { available: false, current: currentVersion, latest };
 
-    asset.version = latest;
-    return { available: true, current: currentVersion, latest, info: asset };
+    const isZip = assetUrl.endsWith('.zip');
+    return { available: true, current: currentVersion, latest, info: { version: latest, assetUrl, isZip } };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return { available: false, current: currentVersion, error: msg };

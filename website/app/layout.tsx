@@ -1,0 +1,54 @@
+import type { Metadata } from 'next';
+import './globals.css';
+
+const SITE_URL = 'https://zdrofit.stosiu.dev';
+const TITLE = 'zdrofit-autosignup — Automated Class Booking for Zdrofit';
+const DESCRIPTION =
+  'Never miss a fully-booked gym class again. Automated booking for Zdrofit with countdown timer and instant reservation the moment registration opens.';
+
+export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
+  title: TITLE,
+  description: DESCRIPTION,
+  keywords: [
+    'zdrofit',
+    'gym booking',
+    'automated booking',
+    'fitness class',
+    'zdrofit autosignup',
+    'class reservation',
+    'workout booking',
+  ],
+  authors: [{ name: 'stosiu' }],
+  robots: { index: true, follow: true },
+  alternates: { canonical: '/' },
+  openGraph: {
+    type: 'website',
+    url: SITE_URL,
+    title: TITLE,
+    description: DESCRIPTION,
+    siteName: 'zdrofit-autosignup',
+    locale: 'en_US',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: TITLE,
+    description: DESCRIPTION,
+  },
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body className="antialiased">{children}</body>
+    </html>
+  );
+}

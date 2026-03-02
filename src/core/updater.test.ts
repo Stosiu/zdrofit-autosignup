@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isNewerVersion, selectAssetUrl } from './updater.js';
+import { isNewerVersion } from './updater.js';
 
 describe('isNewerVersion', () => {
   it('detects newer major version', () => {
@@ -28,38 +28,5 @@ describe('isNewerVersion', () => {
 
   it('handles no prefix on latest', () => {
     expect(isNewerVersion('1.0.0', '1.0.1')).toBe(true);
-  });
-});
-
-describe('selectAssetUrl', () => {
-  const assets = [
-    { name: 'zdrofit-mac.zip', browser_download_url: 'https://example.com/zdrofit-mac.zip' },
-    { name: 'zdrofit.exe', browser_download_url: 'https://example.com/zdrofit.exe' },
-  ];
-
-  it('selects zip for darwin', () => {
-    const result = selectAssetUrl(assets, 'darwin');
-    expect(result).toEqual({
-      version: '',
-      assetUrl: 'https://example.com/zdrofit-mac.zip',
-      isZip: true,
-    });
-  });
-
-  it('selects exe for win32', () => {
-    const result = selectAssetUrl(assets, 'win32');
-    expect(result).toEqual({
-      version: '',
-      assetUrl: 'https://example.com/zdrofit.exe',
-      isZip: false,
-    });
-  });
-
-  it('returns null for unsupported platform', () => {
-    expect(selectAssetUrl(assets, 'linux')).toBeNull();
-  });
-
-  it('returns null when no matching asset', () => {
-    expect(selectAssetUrl([], 'darwin')).toBeNull();
   });
 });

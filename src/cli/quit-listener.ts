@@ -12,7 +12,7 @@ const goodbyes = [
 ];
 
 export function quit(): never {
-  console.log(`\n${goodbyes[Math.floor(Math.random() * goodbyes.length)]}`);
+  console.log(`\n\n${goodbyes[Math.floor(Math.random() * goodbyes.length)]}`);
   process.exit(0);
 }
 

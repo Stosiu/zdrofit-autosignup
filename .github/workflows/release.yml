@@ -25,21 +25,25 @@ jobs:
         run: bun build src/cli/main.ts --compile --target=bun-darwin-arm64 --outfile dist/mac/zdrofit-mac
 
       - name: Package macOS zip
+        env:
+          VERSION: ${{ github.ref_name }}
         run: |
           cp "scripts/Start Zdrofit.command" dist/mac/
           cp scripts/README.txt dist/mac/
-          cd dist/mac && zip -r ../zdrofit-mac.zip "Start Zdrofit.command" zdrofit-mac README.txt
+          cd dist/mac && zip -r "../zdrofit-mac-${VERSION}.zip" "Start Zdrofit.command" zdrofit-mac README.txt
 
       - name: Build Windows (x64)
-        run: bun build src/cli/main.ts --compile --target=bun-windows-x64 --outfile dist/zdrofit.exe
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: bun build src/cli/main.ts --compile --target=bun-windows-x64 --outfile "dist/zdrofit-${VERSION}.exe"
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
           files: |
-            dist/zdrofit-mac.zip
-            dist/zdrofit.exe
+            dist/zdrofit-mac-${{ github.ref_name }}.zip
+            dist/zdrofit-${{ github.ref_name }}.exe
 
       - name: Upload demo GIF to BunnyCDN
         env:
@@ -59,31 +63,28 @@ jobs:
         run: |
           CDN_BASE="https://storage.bunnycdn.com/digital-bunch-website/zdrofit-autosignup"
 
-          curl -sf -X PUT "$CDN_BASE/$VERSION/zdrofit-mac.zip" \
+          curl -sf -T "dist/zdrofit-mac-${VERSION}.zip" "$CDN_BASE/$VERSION/zdrofit-mac.zip" \
             -H "AccessKey: $BUNNY_PASSWORD" \
-            -H "Content-Type: application/octet-stream" \
-            --data-binary @dist/zdrofit-mac.zip
+            -H "Content-Type: application/octet-stream"
 
-          curl -sf -X PUT "$CDN_BASE/$VERSION/zdrofit.exe" \
+          curl -sf -T "dist/zdrofit-${VERSION}.exe" "$CDN_BASE/$VERSION/zdrofit.exe" \
             -H "AccessKey: $BUNNY_PASSWORD" \
-            -H "Content-Type: application/octet-stream" \
-            --data-binary @dist/zdrofit.exe
+            -H "Content-Type: application/octet-stream"
 
       - name: Upload to BunnyCDN (latest)
         env:
           BUNNY_PASSWORD: ${{ secrets.BUNNYCDN_STORAGE_PASSWORD }}
+          VERSION: ${{ github.ref_name }}
         run: |
           CDN_BASE="https://storage.bunnycdn.com/digital-bunch-website/zdrofit-autosignup"
 
-          curl -sf -X PUT "$CDN_BASE/latest/zdrofit-mac.zip" \
+          curl -sf -T "dist/zdrofit-mac-${VERSION}.zip" "$CDN_BASE/latest/zdrofit-mac.zip" \
             -H "AccessKey: $BUNNY_PASSWORD" \
-            -H "Content-Type: application/octet-stream" \
-            --data-binary @dist/zdrofit-mac.zip
+            -H "Content-Type: application/octet-stream"
 
-          curl -sf -X PUT "$CDN_BASE/latest/zdrofit.exe" \
+          curl -sf -T "dist/zdrofit-${VERSION}.exe" "$CDN_BASE/latest/zdrofit.exe" \
             -H "AccessKey: $BUNNY_PASSWORD" \
-            -H "Content-Type: application/octet-stream" \
-            --data-binary @dist/zdrofit.exe
+            -H "Content-Type: application/octet-stream"
 
       - name: Upload latest.json
         env:

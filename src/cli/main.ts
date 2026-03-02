@@ -11,6 +11,7 @@ import type { BookingCallbacks } from '~/api/booking.js';
 import type { AuthConfig, Club } from '~/api/types.js';
 import { classSearch, QUEUE_VALUE } from './class-search.js';
 import { accountSelect } from './account-select.js';
+import { enableQuitListener, withPrompt } from './quit-listener.js';
 
 const BASE_URL = 'https://zdrofit.perfectgym.pl/ClientPortal2';
 const NO_PREFIX = { prefix: '' };
@@ -29,8 +30,8 @@ interface LoginResult {
 }
 
 async function loginFlow(client: ZdrofitApiClient): Promise<LoginResult> {
-  const email = await input({ message: '📧 Email:', theme: NO_PREFIX });
-  const password = await passwordPrompt({ message: '🔑 Password:', theme: NO_PREFIX });
+  const email = await withPrompt(() => input({ message: '📧 Email:', theme: NO_PREFIX }));
+  const password = await withPrompt(() => passwordPrompt({ message: '🔑 Password:', theme: NO_PREFIX }));
 
   const auth: AuthConfig = { credentials: { email, password } };
   const result = await client.authenticate(auth);
@@ -45,7 +46,7 @@ async function loginFlow(client: ZdrofitApiClient): Promise<LoginResult> {
 }
 
 async function offerSaveAccount(client: ZdrofitApiClient, loginResult: LoginResult): Promise<void> {
-  const shouldSave = await confirm({ message: '💾 Save this account for next time?', theme: NO_PREFIX });
+  const shouldSave = await withPrompt(() => confirm({ message: '💾 Save this account for next time?', theme: NO_PREFIX }));
   if (shouldSave) {
     await saveAccount({
       email: loginResult.email,
@@ -89,7 +90,7 @@ async function authFlow(client: ZdrofitApiClient): Promise<void> {
     return;
   }
 
-  const choice = await accountSelect({ message: 'Choose account:', theme: NO_PREFIX, accounts });
+  const choice = await withPrompt(() => accountSelect({ message: 'Choose account:', theme: NO_PREFIX, accounts }));
 
   if (choice === 'new') {
     const result = await loginFlow(client);
@@ -126,7 +127,7 @@ async function selectClub(client: ZdrofitApiClient): Promise<number> {
 
   console.log();
   const choices = clubs.map((c: Club) => ({ name: `${c.FullName} (ID: ${c.Id})`, value: c.Id }));
-  const clubId = await search<number>({
+  const clubId = await withPrompt(() => search<number>({
     message: '🏋️ Select club (type to filter):',
     theme: NO_PREFIX,
     source: (term) => {
@@ -134,7 +135,7 @@ async function selectClub(client: ZdrofitApiClient): Promise<number> {
       const lower = term.toLowerCase();
       return choices.filter((ch) => ch.name.toLowerCase().includes(lower));
     },
-  });
+  }));
 
   return clubId;
 }
@@ -173,6 +174,7 @@ const bookingCallbacks: BookingCallbacks = {
 };
 
 async function main() {
+  enableQuitListener();
   console.log(log.header('=== Zdrofit CLI ===\n'));
 
   const client = new ZdrofitApiClient(BASE_URL);
@@ -191,7 +193,7 @@ async function main() {
     return;
   }
 
-  const classResult = await classSearch({ message: 'Pick a class:', theme: NO_PREFIX, classes: all });
+  const classResult = await withPrompt(() => classSearch({ message: 'Pick a class:', theme: NO_PREFIX, classes: all }));
 
   if (classResult === QUEUE_VALUE) {
     console.log('Queued. Exiting.');

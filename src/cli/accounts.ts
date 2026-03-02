@@ -7,6 +7,7 @@ export interface SavedAccount {
   password: string;
   token: string;
   name: string;
+  favoriteClubIds?: number[];
 }
 
 const ACCOUNTS_PATH = join(homedir(), '.zdrofit-accounts.json');
@@ -30,6 +31,22 @@ export async function saveAccount(account: SavedAccount): Promise<void> {
   } else {
     accounts.push(account);
   }
+  await writeFile(ACCOUNTS_PATH, JSON.stringify(accounts, null, 2), 'utf-8');
+}
+
+export async function toggleFavoriteClub(email: string, clubId: number): Promise<void> {
+  const accounts = await loadAccounts();
+  const account = accounts.find((a) => a.email === email);
+  if (!account) return;
+
+  const favs = account.favoriteClubIds ?? [];
+  const idx = favs.indexOf(clubId);
+  if (idx >= 0) {
+    favs.splice(idx, 1);
+  } else {
+    favs.push(clubId);
+  }
+  account.favoriteClubIds = favs;
   await writeFile(ACCOUNTS_PATH, JSON.stringify(accounts, null, 2), 'utf-8');
 }
 

@@ -21,7 +21,10 @@ export interface UpdateCheckResult {
   current: string;
   latest?: string;
   info?: UpdateInfo;
+  error?: string;
 }
+
+export const RELEASES_PAGE = `https://github.com/${GITHUB_REPO}/releases`;
 
 export function isNewerVersion(current: string, latest: string): boolean {
   const parse = (v: string) => v.replace(/^v/, '').split('.').map(Number);
@@ -57,7 +60,9 @@ export async function checkForUpdate(currentVersion: string): Promise<UpdateChec
       signal: controller.signal,
     });
 
-    if (!res.ok) return { available: false, current: currentVersion };
+    if (!res.ok) {
+      throw new Error(`GitHub API returned ${res.status}`);
+    }
 
     const data = (await res.json()) as { tag_name: string; assets: Array<{ name: string; browser_download_url: string }> };
     const latest = data.tag_name;
@@ -71,8 +76,9 @@ export async function checkForUpdate(currentVersion: string): Promise<UpdateChec
 
     asset.version = latest;
     return { available: true, current: currentVersion, latest, info: asset };
-  } catch {
-    return { available: false, current: currentVersion };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { available: false, current: currentVersion, error: msg };
   } finally {
     clearTimeout(timeout);
   }

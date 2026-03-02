@@ -15,7 +15,7 @@ import { styleText } from 'node:util';
 import figures from '@inquirer/figures';
 import { formatDateLabel, statusColor, pad } from './class-display.js';
 import { quit } from './quit-listener.js';
-import type { ClassItem } from '~/api/types.js';
+import type { ClassItem } from '~/core/types.js';
 
 const QUEUE_VALUE = Symbol('queue');
 const BACK_VALUE = Symbol('back');

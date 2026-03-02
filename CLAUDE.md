@@ -15,7 +15,7 @@ AI-first developed utility. All code in this project is authored and maintained 
 
 ```
 src/
-  api/
+  core/
     client.ts           # HTTP client for Zdrofit ClientPortal API
     client.test.ts      # Client tests (auth, login, clubs, classes, booking, headers)
     types.ts            # API types, AuthConfig, BookingError
@@ -35,12 +35,12 @@ src/
 
 ## Architecture
 
-- `api/` contains all Zdrofit API interaction and domain logic — no terminal I/O
+- `core/` contains all Zdrofit API interaction, domain logic, and updater — no terminal I/O
 - `cli/` contains all interactive prompts and terminal output — no business logic
-- `api/booking.ts` uses a `BookingCallbacks` interface to decouple I/O from orchestration
-- `api/class.ts` handles class filtering and bookability checks
-- `api/time.ts` handles Warsaw timezone calculations for booking windows
-- `api/client.ts` wraps all Zdrofit ClientPortal HTTP endpoints
+- `core/booking.ts` uses a `BookingCallbacks` interface to decouple I/O from orchestration
+- `core/class.ts` handles class filtering and bookability checks
+- `core/time.ts` handles Warsaw timezone calculations for booking windows
+- `core/client.ts` wraps all Zdrofit ClientPortal HTTP endpoints
 - Tests are colocated next to their source files
 - Path aliases use `~/` mapped to `src/` (configured in tsconfig.json)
 

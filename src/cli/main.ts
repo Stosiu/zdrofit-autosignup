@@ -1,18 +1,19 @@
 import { input, password as passwordPrompt, confirm } from '@inquirer/prompts';
 import { clubSelect, BACK_VALUE as CLUB_BACK_VALUE } from './club-select.js';
 import { toggleFavoriteClub } from './accounts.js';
-import { ZdrofitApiClient } from '~/api/client.js';
+import { ZdrofitApiClient } from '~/core/client.js';
 import { loadAccounts, saveAccount } from './accounts.js';
 import type { SavedAccount } from './accounts.js';
 import { log } from './log.js';
-import { flattenClasses } from '~/api/class.js';
-import { scheduleAndBook } from '~/api/booking.js';
-import type { BookingCallbacks, BookingResult } from '~/api/booking.js';
-import type { AuthConfig } from '~/api/types.js';
+import { flattenClasses } from '~/core/class.js';
+import { scheduleAndBook } from '~/core/booking.js';
+import type { BookingCallbacks, BookingResult } from '~/core/booking.js';
+import { RELEASES_PAGE } from '~/core/updater.js';
+import type { AuthConfig } from '~/core/types.js';
 import { classSearch, QUEUE_VALUE, CLASS_BACK_VALUE } from './class-search.js';
 import { accountSelect } from './account-select.js';
 import { enableQuitListener, withPrompt, quit } from './quit-listener.js';
-import { checkForUpdate, applyUpdate, cleanupOldBinary } from '~/api/updater.js';
+import { checkForUpdate, applyUpdate, cleanupOldBinary } from '~/core/updater.js';
 import figlet from 'figlet';
 import calvinS from 'figlet/importable-fonts/Calvin S.js';
 import pkg from '../../package.json' with { type: 'json' };
@@ -178,6 +179,13 @@ async function handleUpdate(): Promise<void> {
 async function startupUpdateCheck(): Promise<void> {
   try {
     const result = await checkForUpdate(pkg.version);
+
+    if (result.error) {
+      console.log(log.dim(`Update check failed: ${result.error}`));
+      console.log(log.dim(`Check manually: ${RELEASES_PAGE}\n`));
+      return;
+    }
+
     if (!result.available || !result.info) return;
 
     const shouldUpdate = await withPrompt(() =>
@@ -189,7 +197,11 @@ async function startupUpdateCheck(): Promise<void> {
     await applyUpdate(result.info);
     console.log(log.success(`Updated to ${result.latest}. Please restart the app.`));
     process.exit(0);
-  } catch {}
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.log(log.dim(`Update failed: ${msg}`));
+    console.log(log.dim(`Download manually: ${RELEASES_PAGE}\n`));
+  }
 }
 
 interface BookingSuccessInfo {

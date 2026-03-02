@@ -14,7 +14,7 @@ import {
 import { styleText } from 'node:util';
 import figures from '@inquirer/figures';
 import { quit } from './quit-listener.js';
-import type { Club } from '~/api/types.js';
+import type { Club } from '~/core/types.js';
 
 const BACK_VALUE = Symbol('back');
 export type ClubSelectResult = number | typeof BACK_VALUE;

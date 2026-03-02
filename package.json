@@ -1,6 +1,6 @@
 {
   "name": "zdrofit-autosignup",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "description": "Automated class booking CLI for Zdrofit gyms",
   "repository": {
     "type": "git",

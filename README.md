@@ -2,7 +2,9 @@
 
 Automated class booking tool for [Zdrofit](https://zdrofit.pl/) gyms. Browse the weekly schedule, pick a class, and book it — or schedule an automatic booking that fires the moment registration opens.
 
-https://github.com/Stosiu/zdrofit-autosignup/raw/main/.github/demo.mp4
+<p align="center">
+  <img src=".github/demo.gif" alt="Demo" width="720" />
+</p>
 
 ## How It Works
 

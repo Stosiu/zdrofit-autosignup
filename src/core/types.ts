@@ -49,7 +49,7 @@ export interface BookingIndicator {
   Available: number;
 }
 
-export type ClassStatus = 'Bookable' | 'Awaitable' | 'FullBooked' | 'Unavailable';
+export type ClassStatus = 'Bookable' | 'Awaitable' | 'FullBooked' | 'Unavailable' | (string & {});
 
 export interface ClassItem {
   Id: number;

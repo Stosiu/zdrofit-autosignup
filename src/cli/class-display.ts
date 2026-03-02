@@ -1,12 +1,13 @@
 import { log } from './log.js';
 import type { ClassItem, ClassStatus } from '~/core/types.js';
 
-export function statusColor(status: ClassStatus): (text: string) => string {
+export function statusColor(status: string): (text: string) => string {
   switch (status) {
     case 'Bookable': return log.success;
     case 'Awaitable': return log.warn;
     case 'FullBooked': return log.muted;
     case 'Unavailable': return log.muted;
+    default: return log.muted;
   }
 }
 

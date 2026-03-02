@@ -1,12 +1,8 @@
-<p align="center">
-  <a href="https://github.com/Stosiu/zdrofit-autosignup/releases/latest"><img src="https://img.shields.io/github/v/release/Stosiu/zdrofit-autosignup?style=flat-square&color=blue" alt="Latest Release"></a>
-  <a href="https://github.com/Stosiu/zdrofit-autosignup/actions"><img src="https://img.shields.io/github/actions/workflow/status/Stosiu/zdrofit-autosignup/release.yml?style=flat-square&label=build" alt="Build"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/Stosiu/zdrofit-autosignup?style=flat-square" alt="License"></a>
-</p>
-
 # zdrofit-autosignup
 
 Automated class booking tool for [Zdrofit](https://zdrofit.pl/) gyms. Browse the weekly schedule, pick a class, and book it — or schedule an automatic booking that fires the moment registration opens.
+
+https://github.com/Stosiu/zdrofit-autosignup/raw/main/.github/demo.mp4
 
 ## How It Works
 

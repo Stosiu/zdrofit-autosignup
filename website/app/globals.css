@@ -103,6 +103,11 @@
   to { opacity: 1; }
 }
 
+@keyframes navPulse {
+  0%, 100% { opacity: 1; transform: translateX(-50%) scale(1); }
+  50% { opacity: 0.5; transform: translateX(-50%) scale(1.5); }
+}
+
 @keyframes fadeInUp {
   from {
     opacity: 0;

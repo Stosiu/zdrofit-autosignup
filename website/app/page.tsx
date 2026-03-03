@@ -10,14 +10,14 @@ export default function Home() {
       <div className="scanline fixed inset-0 z-50" />
 
       {/* Hero */}
-      <section className="relative z-10 px-6 pt-24 pb-32">
+      <section className="relative z-10 px-6 pt-16 sm:pt-24 pb-16 sm:pb-32">
         <div className="mx-auto max-w-3xl">
           <div className="fade-in mb-6 text-[var(--color-text-muted)] text-xs tracking-widest uppercase">
             v{process.env.NEXT_PUBLIC_VERSION} &middot; macOS &middot; Windows
           </div>
 
           <h1
-            className="fade-in-up text-4xl sm:text-5xl font-bold leading-tight tracking-tight mb-6"
+            className="fade-in-up text-3xl sm:text-4xl md:text-5xl font-bold leading-tight tracking-tight mb-6"
             style={{ fontFamily: 'var(--font-display)', animationDelay: '0.1s' }}
           >
             Never miss a{' '}
@@ -26,14 +26,14 @@ export default function Home() {
           </h1>
 
           <p
-            className="fade-in-up text-lg text-[var(--color-text-muted)] mb-10 max-w-xl leading-relaxed"
+            className="fade-in-up text-base sm:text-lg text-[var(--color-text-muted)] mb-10 max-w-xl leading-relaxed"
             style={{ animationDelay: '0.2s' }}
           >
             Automated booking for Zdrofit gym classes. Picks your class, waits for the
             48-hour booking window, and reserves your spot the instant it opens.
           </p>
 
-          <div className="fade-in-up flex flex-wrap gap-4" style={{ animationDelay: '0.3s' }}>
+          <div className="fade-in-up flex flex-col sm:flex-row gap-3 sm:gap-4" style={{ animationDelay: '0.3s' }}>
             <a href={`${CDN}/${VERSION}/zdrofit-mac-${VERSION}.zip`} className="btn-primary">
               <AppleIcon />
               Download for macOS
@@ -54,17 +54,19 @@ export default function Home() {
       </section>
 
       {/* Demo */}
-      <section className="relative z-10 mx-auto max-w-3xl pb-32">
-        <img
-          src="https://cdn.stosiu.dev/zdrofit-autosignup/demo.gif"
-          alt="zdrofit-autosignup demo"
-          className="fade-in-up block w-full"
-          style={{ animationDelay: '0.5s' }}
-        />
+      <section className="relative z-10 px-6 pb-16 sm:pb-32">
+        <div className="mx-auto max-w-3xl">
+          <img
+            src="https://cdn.stosiu.dev/zdrofit-autosignup/demo.gif"
+            alt="zdrofit-autosignup demo"
+            className="fade-in-up block w-full rounded-lg border border-[var(--color-border)]"
+            style={{ animationDelay: '0.5s' }}
+          />
+        </div>
       </section>
 
       {/* Features */}
-      <section className="relative z-10 px-6 pb-32">
+      <section className="relative z-10 px-6 pb-16 sm:pb-32">
         <div className="mx-auto max-w-3xl">
           <SectionLabel>Features</SectionLabel>
           <div className="grid sm:grid-cols-2 gap-6">
@@ -100,7 +102,7 @@ export default function Home() {
       </section>
 
       {/* How it works */}
-      <section className="relative z-10 px-6 pb-32">
+      <section className="relative z-10 px-6 pb-16 sm:pb-32">
         <div className="mx-auto max-w-3xl">
           <SectionLabel>How it works</SectionLabel>
           <div className="space-y-8">
@@ -121,7 +123,7 @@ export default function Home() {
       </section>
 
       {/* Privacy */}
-      <section className="relative z-10 px-6 pb-32">
+      <section className="relative z-10 px-6 pb-16 sm:pb-32">
         <div className="mx-auto max-w-3xl">
           <SectionLabel>Privacy</SectionLabel>
           <div className="border border-[var(--color-border)] bg-[var(--color-surface)] rounded-lg p-6 text-sm leading-relaxed text-[var(--color-text-muted)]">

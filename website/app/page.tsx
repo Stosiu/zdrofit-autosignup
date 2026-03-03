@@ -147,6 +147,10 @@ export default function Home() {
             <Feature title="Zero Install" icon="📦">
               Single compiled binary. No Node.js, no dependencies, no PATH config. Download, double-click, done.
             </Feature>
+            <Feature title="Rapid-Fire Retry" icon="🔥">
+              Fires hundreds of booking attempts the moment the window opens. If the first
+              request fails, it retries every 500ms for up to 3 minutes until your spot is secured.
+            </Feature>
           </div>
         </div>
       </section>

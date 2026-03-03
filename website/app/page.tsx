@@ -1,16 +1,45 @@
 import { AnimatedBackground } from './background';
+import { FloatingNav } from './nav';
 
 const CDN = 'https://cdn.stosiu.dev/zdrofit-autosignup';
 const VERSION = `v${process.env.NEXT_PUBLIC_VERSION}`;
+
+const STEPS = [
+  {
+    n: 1,
+    title: 'Authenticate',
+    description: 'Launch the app and pick a saved account — or log in with your Zdrofit credentials. Sessions are restored automatically.',
+    image: '/steps/step-1-authenticate.png',
+  },
+  {
+    n: 2,
+    title: 'Pick a club',
+    description: 'Browse your available clubs. Star your favorites so they always appear at the top.',
+    image: '/steps/step-2-pick-club.png',
+  },
+  {
+    n: 3,
+    title: 'Search for classes',
+    description: 'Navigate the schedule by date, filter by name, and see availability at a glance. Awaitable classes are highlighted in green.',
+    image: '/steps/step-3-search-classes.gif',
+  },
+  {
+    n: 4,
+    title: 'Book your spot',
+    description: 'Select a class and the app handles the rest — counting down to the booking window and reserving your spot the instant it opens.',
+    image: '/steps/step-4-book.png',
+  },
+];
 
 export default function Home() {
   return (
     <div className="relative min-h-screen overflow-hidden">
       <AnimatedBackground />
+      <FloatingNav />
       <div className="scanline fixed inset-0 z-50" />
 
       {/* Hero */}
-      <section className="relative z-10 px-6 pt-16 sm:pt-24 pb-16 sm:pb-32">
+      <section id="hero" className="relative z-10 px-6 pt-16 sm:pt-24 pb-16 sm:pb-32">
         <div className="mx-auto max-w-3xl">
           <div className="fade-in mb-6 text-[var(--color-text-muted)] text-xs tracking-widest uppercase">
             v{process.env.NEXT_PUBLIC_VERSION} &middot; macOS &middot; Windows
@@ -53,20 +82,41 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Demo */}
-      <section className="relative z-10 px-6 pb-16 sm:pb-32">
+      {/* How it works — step-by-step showcase */}
+      <section id="how-it-works" className="relative z-10 px-6 pb-16 sm:pb-32">
         <div className="mx-auto max-w-3xl">
-          <img
-            src="https://cdn.stosiu.dev/zdrofit-autosignup/demo.gif"
-            alt="zdrofit-autosignup demo"
-            className="fade-in-up block w-full rounded-lg border border-[var(--color-border)]"
-            style={{ animationDelay: '0.5s' }}
-          />
+          <SectionLabel>How it works</SectionLabel>
+          <div className="space-y-16 sm:space-y-24">
+            {STEPS.map((step, i) => (
+              <div key={step.n} className={`flex flex-col ${i % 2 === 1 ? 'md:flex-row-reverse' : 'md:flex-row'} gap-6 md:gap-10 items-center`}>
+                <div className="md:w-1/2 flex-shrink-0">
+                  <img
+                    src={step.image}
+                    alt={step.title}
+                    className="w-full rounded-lg border border-[var(--color-border)]"
+                  />
+                </div>
+                <div className="md:w-1/2">
+                  <div className="flex items-center gap-3 mb-3">
+                    <div className="flex-none w-8 h-8 rounded-full border border-[var(--color-accent)] text-[var(--color-accent)] flex items-center justify-center text-xs font-bold">
+                      {step.n}
+                    </div>
+                    <h3 className="text-lg font-semibold" style={{ fontFamily: 'var(--font-display)' }}>
+                      {step.title}
+                    </h3>
+                  </div>
+                  <p className="text-sm text-[var(--color-text-muted)] leading-relaxed">
+                    {step.description}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
       {/* Features */}
-      <section className="relative z-10 px-6 pb-16 sm:pb-32">
+      <section id="features" className="relative z-10 px-6 pb-16 sm:pb-32">
         <div className="mx-auto max-w-3xl">
           <SectionLabel>Features</SectionLabel>
           <div className="grid sm:grid-cols-2 gap-6">
@@ -101,29 +151,8 @@ export default function Home() {
         </div>
       </section>
 
-      {/* How it works */}
-      <section className="relative z-10 px-6 pb-16 sm:pb-32">
-        <div className="mx-auto max-w-3xl">
-          <SectionLabel>How it works</SectionLabel>
-          <div className="space-y-8">
-            <Step n={1} title="Pick your class">
-              Launch the app, log in with your Zdrofit credentials, and browse the class
-              schedule. Select the class you want to book.
-            </Step>
-            <Step n={2} title="Wait (or don&apos;t)">
-              The app calculates when the booking window opens and displays a live
-              countdown. Leave it running — it handles the rest.
-            </Step>
-            <Step n={3} title="Show up">
-              The instant the window opens, your spot is reserved. You get a confirmation
-              and your class appears in your Zdrofit schedule.
-            </Step>
-          </div>
-        </div>
-      </section>
-
       {/* Privacy */}
-      <section className="relative z-10 px-6 pb-16 sm:pb-32">
+      <section id="privacy" className="relative z-10 px-6 pb-16 sm:pb-32">
         <div className="mx-auto max-w-3xl">
           <SectionLabel>Privacy</SectionLabel>
           <div className="border border-[var(--color-border)] bg-[var(--color-surface)] rounded-lg p-6 text-sm leading-relaxed text-[var(--color-text-muted)]">
@@ -185,23 +214,6 @@ function Feature({ title, icon, children }: { title: string; icon: string; child
     </div>
   );
 }
-
-function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
-  return (
-    <div className="flex gap-5">
-      <div className="flex-none w-8 h-8 rounded-full border border-[var(--color-accent)] text-[var(--color-accent)] flex items-center justify-center text-xs font-bold">
-        {n}
-      </div>
-      <div>
-        <div className="font-semibold mb-1" style={{ fontFamily: 'var(--font-display)' }}>
-          {title}
-        </div>
-        <p className="text-sm text-[var(--color-text-muted)] leading-relaxed">{children}</p>
-      </div>
-    </div>
-  );
-}
-
 
 function AppleIcon() {
   return (

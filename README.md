@@ -15,6 +15,8 @@ Automated class booking tool for [Zdrofit](https://zdrofit.pl/) gyms. Browse the
 
 That's it. No config files, no scheduling — just run it and pick a class.
 
+For more details, visit the website: **[zdrofit.stosiu.dev](https://zdrofit.stosiu.dev)**
+
 ## Download
 
 | Platform | Download |

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { I18nProvider } from './i18n/context';
 import './globals.css';
 
 const SITE_URL = 'https://zdrofit.stosiu.dev';
@@ -50,7 +51,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           rel="stylesheet"
         />
       </head>
-      <body className="antialiased">{children}</body>
+      <body className="antialiased">
+        <I18nProvider>{children}</I18nProvider>
+      </body>
     </html>
   );
 }

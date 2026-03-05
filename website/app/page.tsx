@@ -1,37 +1,22 @@
+'use client';
+
 import { AnimatedBackground } from './background';
+import { useTranslation } from './i18n/context';
 import { FloatingNav } from './nav';
 
 const CDN = 'https://cdn.stosiu.dev/zdrofit-autosignup';
 const VERSION = `v${process.env.NEXT_PUBLIC_VERSION}`;
 
-const STEPS = [
-  {
-    n: 1,
-    title: 'Authenticate',
-    description: 'Launch the app and pick a saved account — or log in with your Zdrofit credentials. Sessions are restored automatically.',
-    image: '/steps/step-1-authenticate.png',
-  },
-  {
-    n: 2,
-    title: 'Pick a club',
-    description: 'Browse your available clubs. Star your favorites so they always appear at the top.',
-    image: '/steps/step-2-pick-club.png',
-  },
-  {
-    n: 3,
-    title: 'Search for classes',
-    description: 'Navigate the schedule by date, filter by name, and see availability at a glance. Awaitable classes are highlighted in green.',
-    image: '/steps/step-3-search-classes.gif',
-  },
-  {
-    n: 4,
-    title: 'Book your spot',
-    description: 'Select a class and the app handles the rest — counting down to the booking window and reserving your spot the instant it opens.',
-    image: '/steps/step-4-book.png',
-  },
+const STEP_IMAGES = [
+  '/steps/step-1-authenticate.png',
+  '/steps/step-2-pick-club.png',
+  '/steps/step-3-search-classes.gif',
+  '/steps/step-4-book.png',
 ];
 
 export default function Home() {
+  const { t } = useTranslation();
+
   return (
     <div className="relative min-h-screen overflow-hidden">
       <AnimatedBackground />
@@ -42,34 +27,33 @@ export default function Home() {
       <section id="hero" className="relative z-10 px-6 pt-16 sm:pt-24 pb-16 sm:pb-32">
         <div className="mx-auto max-w-3xl">
           <div className="fade-in mb-6 text-[var(--color-text-muted)] text-xs tracking-widest uppercase">
-            v{process.env.NEXT_PUBLIC_VERSION} &middot; macOS &middot; Windows
+            v{process.env.NEXT_PUBLIC_VERSION} &middot; {t.hero.badge}
           </div>
 
           <h1
             className="fade-in-up text-3xl sm:text-4xl md:text-5xl font-bold leading-tight tracking-tight mb-6"
             style={{ fontFamily: 'var(--font-display)', animationDelay: '0.1s' }}
           >
-            Never miss a{' '}
-            <span className="text-[var(--color-accent)] glow-text">fully-booked</span>{' '}
-            class again
+            {t.hero.titlePrefix}
+            <span className="text-[var(--color-accent)] glow-text">{t.hero.titleHighlight}</span>
+            {t.hero.titleSuffix}
           </h1>
 
           <p
             className="fade-in-up text-base sm:text-lg text-[var(--color-text-muted)] mb-10 max-w-xl leading-relaxed"
             style={{ animationDelay: '0.2s' }}
           >
-            Automated booking for Zdrofit gym classes. Picks your class, waits for the
-            48-hour booking window, and reserves your spot the instant it opens.
+            {t.hero.description}
           </p>
 
           <div className="fade-in-up flex flex-col sm:flex-row gap-3 sm:gap-4" style={{ animationDelay: '0.3s' }}>
             <a href={`${CDN}/${VERSION}/zdrofit-mac-${VERSION}.zip`} className="btn-primary">
               <AppleIcon />
-              Download for macOS
+              {t.hero.downloadMac}
             </a>
             <a href={`${CDN}/${VERSION}/zdrofit-${VERSION}.exe`} className="btn-secondary">
               <WindowsIcon />
-              Download for Windows
+              {t.hero.downloadWindows}
             </a>
           </div>
 
@@ -77,21 +61,21 @@ export default function Home() {
             className="fade-in-up mt-6 text-xs text-[var(--color-text-muted)]"
             style={{ animationDelay: '0.4s' }}
           >
-            No installation required. Single binary — download and run.
+            {t.hero.noInstall}
           </div>
         </div>
       </section>
 
-      {/* How it works — step-by-step showcase */}
+      {/* How it works */}
       <section id="how-it-works" className="relative z-10 px-6 pb-16 sm:pb-32">
         <div className="mx-auto max-w-3xl">
-          <SectionLabel>How it works</SectionLabel>
+          <SectionLabel>{t.howItWorks.label}</SectionLabel>
           <div className="space-y-16 sm:space-y-24">
-            {STEPS.map((step, i) => (
-              <div key={step.n} className={`flex flex-col ${i % 2 === 1 ? 'md:flex-row-reverse' : 'md:flex-row'} gap-6 md:gap-10 items-center`}>
+            {t.howItWorks.steps.map((step, i) => (
+              <div key={i} className={`flex flex-col ${i % 2 === 1 ? 'md:flex-row-reverse' : 'md:flex-row'} gap-6 md:gap-10 items-center`}>
                 <div className="md:w-1/2 flex-shrink-0">
                   <img
-                    src={step.image}
+                    src={STEP_IMAGES[i]}
                     alt={step.title}
                     className="w-full rounded-lg border border-[var(--color-border)]"
                   />
@@ -99,7 +83,7 @@ export default function Home() {
                 <div className="md:w-1/2">
                   <div className="flex items-center gap-3 mb-3">
                     <div className="flex-none w-8 h-8 rounded-full border border-[var(--color-accent)] text-[var(--color-accent)] flex items-center justify-center text-xs font-bold">
-                      {step.n}
+                      {i + 1}
                     </div>
                     <h3 className="text-lg font-semibold" style={{ fontFamily: 'var(--font-display)' }}>
                       {step.title}
@@ -118,39 +102,36 @@ export default function Home() {
       {/* Features */}
       <section id="features" className="relative z-10 px-6 pb-16 sm:pb-32">
         <div className="mx-auto max-w-3xl">
-          <SectionLabel>Features</SectionLabel>
+          <SectionLabel>{t.features.label}</SectionLabel>
+          <p className="text-sm text-[var(--color-text-muted)] mb-6 leading-relaxed">
+            {t.features.intro}
+          </p>
           <div className="grid sm:grid-cols-2 gap-6">
-            <Feature title="Countdown Timer" icon="⏱">
-              Calculates the exact 48-hour booking window and counts down to the second.
-              Adaptive refresh intervals speed up as the window approaches.
-            </Feature>
-            <Feature title="Instant Booking" icon="⚡">
-              Fires the booking request the millisecond the window opens. No human can
-              click faster.
-            </Feature>
-            <Feature title="Class Search" icon="🔍">
-              Browse all clubs and classes with date navigation. Filter by name, time, or
-              location interactively.
-            </Feature>
-            <Feature title="Multi-Account" icon="👥">
-              Save multiple Zdrofit accounts locally. Switch between gym memberships
-              without re-entering credentials.
-            </Feature>
-            <Feature title="Favorite Clubs" icon="⭐">
-              Star your go-to clubs so they always appear at the top. Persisted across
-              sessions.
-            </Feature>
-            <Feature title="Auto-Update" icon="🔄">
-              Checks for new versions on startup and can update itself in-place. Always
-              running the latest build.
-            </Feature>
-            <Feature title="Zero Install" icon="📦">
-              Single compiled binary. No Node.js, no dependencies, no PATH config. Download, double-click, done.
-            </Feature>
-            <Feature title="Rapid-Fire Retry" icon="🔥">
-              Fires hundreds of booking attempts the moment the window opens. If the first
-              request fails, it retries every 500ms for up to 3 minutes until your spot is secured.
-            </Feature>
+            {t.features.items.map((feature) => (
+              <Feature key={feature.title} title={feature.title} icon={feature.icon}>
+                {feature.description}
+              </Feature>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Story */}
+      <section id="story" className="relative z-10 px-6 pb-16 sm:pb-32">
+        <div className="mx-auto max-w-3xl">
+          <SectionLabel>{t.story.label}</SectionLabel>
+          <div className="border border-[var(--color-border)] bg-[var(--color-surface)] rounded-lg p-6 sm:p-8">
+            <h3
+              className="text-lg sm:text-xl font-semibold mb-6"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
+              {t.story.heading}
+            </h3>
+            <div className="space-y-4 text-sm text-[var(--color-text-muted)] leading-relaxed">
+              {t.story.paragraphs.map((p, i) => (
+                <p key={i}>{p}</p>
+              ))}
+            </div>
           </div>
         </div>
       </section>
@@ -158,19 +139,16 @@ export default function Home() {
       {/* Privacy */}
       <section id="privacy" className="relative z-10 px-6 pb-16 sm:pb-32">
         <div className="mx-auto max-w-3xl">
-          <SectionLabel>Privacy</SectionLabel>
+          <SectionLabel>{t.privacy.label}</SectionLabel>
           <div className="border border-[var(--color-border)] bg-[var(--color-surface)] rounded-lg p-6 text-sm leading-relaxed text-[var(--color-text-muted)]">
             <p className="mb-3">
-              Your credentials are sent directly to the Zdrofit API over HTTPS. Nothing
-              passes through any third-party server. Saved accounts are stored locally in{' '}
+              {t.privacy.credentials}
               <code className="text-[var(--color-text)] bg-[var(--color-surface-hover)] px-1.5 py-0.5 rounded text-xs">
-                ~/.zdrofit-accounts.json
-              </code>{' '}
-              on your machine.
+                {t.privacy.credentialsPath}
+              </code>
+              {t.privacy.credentialsSuffix}
             </p>
-            <p>
-              The source code is available for audit upon request.
-            </p>
+            <p>{t.privacy.audit}</p>
           </div>
         </div>
       </section>
@@ -190,7 +168,7 @@ export default function Home() {
               href="https://www.stosiu.dev/"
               className="hover:text-[var(--color-accent)] transition-colors"
             >
-              stosiu.dev
+              {t.footer.madeBy}
             </a>
           </div>
         </div>

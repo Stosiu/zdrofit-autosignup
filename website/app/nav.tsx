@@ -1,24 +1,29 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslation } from './i18n/context';
 
-const NAV_ITEMS = [
-  { id: 'hero', label: 'Home', shortLabel: 'Home' },
-  { id: 'how-it-works', label: 'How it works', shortLabel: 'Steps' },
-  { id: 'features', label: 'Features', shortLabel: 'Features' },
-  { id: 'privacy', label: 'Privacy', shortLabel: 'Privacy' },
-];
+const NAV_SECTIONS = ['hero', 'how-it-works', 'features', 'story', 'privacy'] as const;
 
 export function FloatingNav() {
+  const { locale, t, setLocale } = useTranslation();
   const [activeSection, setActiveSection] = useState('hero');
   const [visible, setVisible] = useState(false);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+
+  const navItems = [
+    { id: 'hero', label: t.nav.home, shortLabel: t.nav.homeShort },
+    { id: 'how-it-works', label: t.nav.howItWorks, shortLabel: t.nav.howItWorksShort },
+    { id: 'features', label: t.nav.features, shortLabel: t.nav.featuresShort },
+    { id: 'story', label: t.nav.story, shortLabel: t.nav.storyShort },
+    { id: 'privacy', label: t.nav.privacy, shortLabel: t.nav.privacyShort },
+  ];
 
   useEffect(() => {
     const handleScroll = () => {
       setVisible(window.scrollY > 100);
 
-      const sections = NAV_ITEMS.map(({ id }) => {
+      const sections = NAV_SECTIONS.map((id) => {
         const el = document.getElementById(id);
         if (!el) return { id, top: Infinity };
         const rect = el.getBoundingClientRect();
@@ -37,6 +42,10 @@ export function FloatingNav() {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
   };
 
+  const toggleLocale = () => {
+    setLocale(locale === 'en' ? 'pl' : 'en');
+  };
+
   return (
     <nav
       className="fixed top-4 z-[60] left-1/2 transition-all duration-300 max-w-[calc(100vw-2rem)]"
@@ -47,7 +56,7 @@ export function FloatingNav() {
       }}
     >
       <div className="flex items-center gap-0.5 sm:gap-1 px-1 sm:px-1.5 py-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)]/80 backdrop-blur-md">
-        {NAV_ITEMS.map(({ id, label, shortLabel }) => {
+        {navItems.map(({ id, label, shortLabel }) => {
           const isActive = activeSection === id;
           const isHovered = hoveredId === id;
           const showDot = isHovered && !isActive;
@@ -79,6 +88,15 @@ export function FloatingNav() {
             </button>
           );
         })}
+
+        <div className="w-px h-4 bg-[var(--color-border)] mx-0.5 sm:mx-1" />
+
+        <button
+          onClick={toggleLocale}
+          className="px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-bold transition-all duration-200 cursor-pointer whitespace-nowrap text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
+        >
+          {locale === 'en' ? 'PL' : 'EN'}
+        </button>
       </div>
     </nav>
   );

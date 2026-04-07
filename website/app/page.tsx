@@ -116,6 +116,36 @@ export default function Home() {
         </div>
       </section>
 
+      {/* Changelog */}
+      <section id="changelog" className="relative z-10 px-6 pb-16 sm:pb-32">
+        <div className="mx-auto max-w-3xl">
+          <SectionLabel>{t.changelog.label}</SectionLabel>
+          <div className="space-y-6">
+            {t.changelog.entries.map((entry) => (
+              <div
+                key={entry.version}
+                className="border border-[var(--color-border)] bg-[var(--color-surface)] rounded-lg p-5 transition-colors hover:border-[var(--color-border-bright)]"
+              >
+                <div className="flex items-baseline gap-3 mb-3">
+                  <span className="text-sm font-bold text-[var(--color-accent)]" style={{ fontFamily: 'var(--font-mono)' }}>
+                    v{entry.version}
+                  </span>
+                  <span className="text-xs text-[var(--color-text-muted)]">{entry.date}</span>
+                </div>
+                <ul className="space-y-1.5">
+                  {entry.changes.map((change, i) => (
+                    <li key={i} className="text-sm text-[var(--color-text-muted)] leading-relaxed flex gap-2">
+                      <span className="text-[var(--color-text-muted)]/50 flex-none">&#8226;</span>
+                      {change}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* Story */}
       <section id="story" className="relative z-10 px-6 pb-16 sm:pb-32">
         <div className="mx-auto max-w-3xl">

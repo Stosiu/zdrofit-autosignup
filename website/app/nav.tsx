@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from './i18n/context';
 
-const NAV_SECTIONS = ['hero', 'how-it-works', 'features', 'story', 'privacy'] as const;
+const NAV_SECTIONS = ['hero', 'how-it-works', 'features', 'changelog', 'story', 'privacy'] as const;
 
 export function FloatingNav() {
   const { locale, t, setLocale } = useTranslation();
@@ -15,6 +15,7 @@ export function FloatingNav() {
     { id: 'hero', label: t.nav.home, shortLabel: t.nav.homeShort },
     { id: 'how-it-works', label: t.nav.howItWorks, shortLabel: t.nav.howItWorksShort },
     { id: 'features', label: t.nav.features, shortLabel: t.nav.featuresShort },
+    { id: 'changelog', label: t.nav.changelog, shortLabel: t.nav.changelogShort },
     { id: 'story', label: t.nav.story, shortLabel: t.nav.storyShort },
     { id: 'privacy', label: t.nav.privacy, shortLabel: t.nav.privacyShort },
   ];

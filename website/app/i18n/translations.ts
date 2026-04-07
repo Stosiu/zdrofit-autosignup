@@ -1,3 +1,9 @@
+type ChangelogEntry = {
+  version: string;
+  date: string;
+  changes: string[];
+};
+
 type Translations = {
   nav: {
     home: string;
@@ -6,6 +12,8 @@ type Translations = {
     howItWorksShort: string;
     features: string;
     featuresShort: string;
+    changelog: string;
+    changelogShort: string;
     story: string;
     storyShort: string;
     privacy: string;
@@ -44,6 +52,10 @@ type Translations = {
     credentialsSuffix: string;
     audit: string;
   };
+  changelog: {
+    label: string;
+    entries: ChangelogEntry[];
+  };
   footer: {
     madeBy: string;
   };
@@ -58,6 +70,8 @@ export const translations = {
       howItWorksShort: 'Steps',
       features: 'Features',
       featuresShort: 'Features',
+      changelog: 'Changelog',
+      changelogShort: 'Log',
       story: 'Story',
       storyShort: 'Story',
       privacy: 'Privacy',
@@ -153,6 +167,77 @@ export const translations = {
         },
       ],
     },
+    changelog: {
+      label: 'Changelog',
+      entries: [
+        {
+          version: '1.9.2',
+          date: '2026-04-07',
+          changes: [
+            'Sentry error tracking with source map uploads',
+            'Dependency updates across the board',
+          ],
+        },
+        {
+          version: '1.8.8',
+          date: '2026-04-07',
+          changes: [
+            'Token freshness check before session restore',
+            'Debug mode (--debug flag)',
+            'Cookie-based auth fix for edge cases',
+          ],
+        },
+        {
+          version: '1.8.7',
+          date: '2026-03-02',
+          changes: [
+            'Removed dead code and unused exports',
+            'Cleaner quit behavior',
+          ],
+        },
+        {
+          version: '1.8.0',
+          date: '2026-03-02',
+          changes: [
+            'Landing page and CDN binary distribution',
+            'Auto-update disabled in dev mode',
+            'Codebase restructured (api/ \u2192 core/)',
+          ],
+        },
+        {
+          version: '1.7.1',
+          date: '2026-03-02',
+          changes: [
+            'Adaptive countdown intervals \u2014 faster updates as booking window approaches',
+          ],
+        },
+        {
+          version: '1.7.0',
+          date: '2026-03-02',
+          changes: [
+            'Rapid-fire booking delayed until window actually opens',
+          ],
+        },
+        {
+          version: '1.6.0',
+          date: '2026-03-02',
+          changes: [
+            'Bundled figlet font for compiled binary',
+            '48h booking window instead of fixed 6:00 AM',
+            'Custom club select with search, favorites, and back navigation',
+            'Self-update via GitHub Releases',
+            'Graceful exit with motivational goodbyes',
+          ],
+        },
+        {
+          version: '1.0.0',
+          date: '2026-02-26',
+          changes: [
+            'Initial release \u2014 automated Zdrofit class booking',
+          ],
+        },
+      ],
+    },
     story: {
       label: 'Why this exists',
       nav: 'Story',
@@ -184,6 +269,8 @@ export const translations = {
       howItWorksShort: 'Kroki',
       features: 'Funkcje',
       featuresShort: 'Funkcje',
+      changelog: 'Zmiany',
+      changelogShort: 'Zmiany',
       story: 'Historia',
       storyShort: 'Historia',
       privacy: 'Prywatno\u015b\u0107',
@@ -276,6 +363,77 @@ export const translations = {
           icon: '\ud83d\udd25',
           description:
             'Wysy\u0142a setki pr\u00f3b rezerwacji w momencie otwarcia okna. Je\u015bli pierwsza si\u0119 nie uda, ponawia co 500ms przez 3 minuty, a\u017c miejsce zostanie zabezpieczone.',
+        },
+      ],
+    },
+    changelog: {
+      label: 'Zmiany',
+      entries: [
+        {
+          version: '1.9.2',
+          date: '2026-04-07',
+          changes: [
+            'Śledzenie błędów przez Sentry z mapowaniem kodu źródłowego',
+            'Aktualizacja zależności',
+          ],
+        },
+        {
+          version: '1.8.8',
+          date: '2026-04-07',
+          changes: [
+            'Sprawdzanie świeżości tokenu przed przywróceniem sesji',
+            'Tryb debugowania (flaga --debug)',
+            'Poprawka uwierzytelniania przez ciasteczka',
+          ],
+        },
+        {
+          version: '1.8.7',
+          date: '2026-03-02',
+          changes: [
+            'Usunięcie nieużywanego kodu i eksportów',
+            'Czystsze zamykanie aplikacji',
+          ],
+        },
+        {
+          version: '1.8.0',
+          date: '2026-03-02',
+          changes: [
+            'Strona internetowa i dystrybucja binariów przez CDN',
+            'Wyłączona automatyczna aktualizacja w trybie deweloperskim',
+            'Restrukturyzacja kodu (api/ \u2192 core/)',
+          ],
+        },
+        {
+          version: '1.7.1',
+          date: '2026-03-02',
+          changes: [
+            'Adaptacyjne interwały odliczania \u2014 szybsze odświeżanie w miarę zbliżania się okna rezerwacji',
+          ],
+        },
+        {
+          version: '1.7.0',
+          date: '2026-03-02',
+          changes: [
+            'Seria szybkich prób opóźniona do faktycznego otwarcia okna',
+          ],
+        },
+        {
+          version: '1.6.0',
+          date: '2026-03-02',
+          changes: [
+            'Dołączona czcionka figlet do skompilowanego pliku',
+            '48-godzinne okno rezerwacji zamiast stałej 6:00',
+            'Wybór klubu z wyszukiwaniem, ulubionymi i nawigacją wstecz',
+            'Automatyczna aktualizacja przez GitHub Releases',
+            'Eleganckie zamykanie z motywacyjnymi pożegnaniami',
+          ],
+        },
+        {
+          version: '1.0.0',
+          date: '2026-02-26',
+          changes: [
+            'Pierwsze wydanie \u2014 automatyczna rezerwacja zajęć Zdrofit',
+          ],
         },
       ],
     },

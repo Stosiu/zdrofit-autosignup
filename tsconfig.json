@@ -12,6 +12,7 @@
     "paths": {
       "~/*": ["src/*"]
     },
+    "ignoreDeprecations": "6.0",
     "declaration": true,
     "resolveJsonModule": true
   },

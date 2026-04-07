@@ -21,6 +21,20 @@ jobs:
       - name: Install dependencies
         run: bun install
 
+      - name: Build source maps for Sentry
+        run: bun build src/cli/main.ts --outdir dist/sentry --sourcemap=external
+
+      - name: Create Sentry release
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          npx @sentry/cli releases new "zdrofit-autosignup@${VERSION#v}"
+          npx @sentry/cli releases files "zdrofit-autosignup@${VERSION#v}" upload-sourcemaps dist/sentry --ext js --ext map
+          npx @sentry/cli releases finalize "zdrofit-autosignup@${VERSION#v}"
+
       - name: Build macOS (arm64)
         run: bun build src/cli/main.ts --compile --target=bun-darwin-arm64 --outfile dist/mac/zdrofit-mac
 

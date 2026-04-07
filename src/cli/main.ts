@@ -1,3 +1,7 @@
+import { initSentry, setSentryUser, flushSentry, Sentry, isCompiledBinary } from '~/core/sentry.js';
+
+initSentry();
+
 import { input, password as passwordPrompt, confirm } from '@inquirer/prompts';
 import { clubSelect, BACK_VALUE as CLUB_BACK_VALUE } from './club-select.js';
 import { toggleFavoriteClub } from './accounts.js';
@@ -190,10 +194,6 @@ async function handleUpdate(): Promise<void> {
   console.log(log.success(`Updated to ${result.info.version}. Restart to use the new version.`));
 }
 
-function isCompiledBinary(): boolean {
-  return !process.execPath.includes('node') && !process.execPath.includes('tsx') && !process.execPath.includes('bun');
-}
-
 async function startupUpdateCheck(): Promise<void> {
   if (!isCompiledBinary()) return;
 
@@ -269,6 +269,7 @@ async function main() {
   const client = new ZdrofitApiClient(BASE_URL);
   client.debug = process.argv.includes('--debug');
   const accountName = await authFlow(client);
+  setSentryUser(accountName);
 
   const clubs = await client.getAvailableClubs();
   const clubArg = parseClubArg();
@@ -351,10 +352,12 @@ async function main() {
   }
 }
 
-main().catch((error) => {
+main().catch(async (error) => {
   if (error instanceof Error && error.name === 'ExitPromptError') {
     quit();
   }
+  Sentry.captureException(error);
+  await flushSentry();
   console.error(log.error(`Fatal error: ${error instanceof Error ? error.message : error}`));
   process.exit(1);
 });

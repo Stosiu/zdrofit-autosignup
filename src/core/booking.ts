@@ -18,8 +18,9 @@ export interface BookingCallbacks {
   onCountdownTick(remaining: string, phase: 'idle' | 'approaching' | 'imminent'): void;
   onRapidFireStart(): void;
   onAttempt(attempt: number, error?: string): void;
+  onNewError(error: string, firstSeenAttempt: number): void;
   onBooked(attempt: number): void;
-  onTimeout(attempts: number, durationSec: number): void;
+  onTimeout(attempts: number, durationSec: number, errorSummary: Map<string, number>): void;
 }
 
 export interface BookingResult {
@@ -90,10 +91,15 @@ export async function scheduleAndBook(
     await sleep(Math.max(interval, 1_000));
   }
 
+  // Re-authenticate before rapid-fire — the JWT likely expired during the wait
+  await client.refreshAuth();
+
   // Phase 4: rapid-fire booking
   callbacks.onRapidFireStart();
   const deadline = Date.now() + POLL_TIMEOUT_MS;
   let attempt = 0;
+  const errorCounts = new Map<string, number>();
+  const seenErrors = new Set<string>();
 
   while (Date.now() < deadline) {
     attempt++;
@@ -107,6 +113,13 @@ export async function scheduleAndBook(
         return { attempt, status: 'AlreadyBooked', durationMs: Date.now() - startTime };
       }
       const msg = err instanceof BookingError ? err.message : String(err);
+      errorCounts.set(msg, (errorCounts.get(msg) ?? 0) + 1);
+
+      if (!seenErrors.has(msg)) {
+        seenErrors.add(msg);
+        callbacks.onNewError(msg, attempt);
+      }
+
       if (attempt <= 5 || attempt % 10 === 0) {
         callbacks.onAttempt(attempt, msg);
       }
@@ -114,6 +127,6 @@ export async function scheduleAndBook(
     await sleep(RAPID_FIRE_INTERVAL_MS);
   }
 
-  callbacks.onTimeout(attempt, POLL_TIMEOUT_MS / 1000);
+  callbacks.onTimeout(attempt, POLL_TIMEOUT_MS / 1000, errorCounts);
   throw new Error(`Timeout: failed to book after ${attempt} attempts (${POLL_TIMEOUT_MS / 1000}s).`);
 }

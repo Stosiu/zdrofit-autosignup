@@ -9,13 +9,43 @@ import {
 } from './types.js';
 import type { AuthConfig } from './types.js';
 
+const TOKEN_REFRESH_THRESHOLD_MS = 24 * 60 * 60 * 1000;
+
+export function isTokenFresh(token: string): boolean {
+  try {
+    const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+    const expiresAt = payload.exp * 1000;
+    return expiresAt - Date.now() > TOKEN_REFRESH_THRESHOLD_MS;
+  } catch {
+    return false;
+  }
+}
+
 export class ZdrofitApiClient {
   private baseUrl: string;
   private jwtToken: string | null = null;
   private cookieToken: string | null = null;
+  private credentials: { email: string; password: string } | null = null;
+  debug = false;
 
   constructor(baseUrl: string) {
     this.baseUrl = baseUrl;
+  }
+
+  private logCurl(url: string, options: { method: string; headers: Record<string, string>; body?: string }): void {
+    if (!this.debug) return;
+    const parts = [`curl '${url}'`];
+    for (const [k, v] of Object.entries(options.headers)) {
+      if (k === 'Cookie') {
+        parts.push(`  -b '${v}'`);
+      } else {
+        parts.push(`  -H '${k}: ${v}'`);
+      }
+    }
+    if (options.body) {
+      parts.push(`  --data-raw '${options.body}'`);
+    }
+    console.log(`\n[DEBUG] ${options.method} ${url}\n${parts.join(' \\\n')}\n`);
   }
 
   private get headers(): Record<string, string> {
@@ -50,9 +80,7 @@ export class ZdrofitApiClient {
 
   setTokens(bearer: string, cookie?: string): void {
     this.jwtToken = bearer;
-    if (cookie) {
-      this.cookieToken = cookie;
-    }
+    this.cookieToken = cookie ?? bearer;
   }
 
   async authenticate(auth: AuthConfig): Promise<LoginResponse | null> {
@@ -89,9 +117,17 @@ export class ZdrofitApiClient {
     const jwtToken = response.headers.get('jwt-token');
     if (jwtToken) {
       this.jwtToken = jwtToken;
+      this.cookieToken = jwtToken;
     }
 
+    this.credentials = { email, password };
+
     return response.json();
+  }
+
+  async refreshAuth(): Promise<void> {
+    if (!this.credentials) return;
+    await this.login(this.credentials.email, this.credentials.password);
   }
 
   async getAvailableClubs(): Promise<Club[]> {
@@ -139,16 +175,28 @@ export class ZdrofitApiClient {
       clubId: String(clubId),
     };
 
-    const response = await fetch(`${this.baseUrl}/Classes/ClassCalendar/BookClass`, {
+    const url = `${this.baseUrl}/Classes/ClassCalendar/BookClass`;
+    const reqHeaders = { ...this.headers, 'X-Hash': `#/Classes/${clubId}/Calendar` };
+    this.logCurl(url, { method: 'POST', headers: reqHeaders, body: JSON.stringify(payload) });
+
+    const response = await fetch(url, {
       method: 'POST',
-      headers: {
-        ...this.headers,
-        'X-Hash': `#/Classes/${clubId}/Calendar`,
-      },
+      headers: reqHeaders,
       body: JSON.stringify(payload),
     });
 
-    const result: BookClassResponse = await response.json();
+    const text = await response.text();
+    let result: BookClassResponse;
+    try {
+      result = JSON.parse(text);
+    } catch {
+      const contentType = response.headers.get('content-type') ?? '(no content-type)';
+      const retryAfter = response.headers.get('retry-after');
+      let detail = `BookClass HTTP ${response.status} [${contentType}]`;
+      if (retryAfter) detail += ` Retry-After: ${retryAfter}`;
+      detail += `: ${text.slice(0, 500) || '(empty body)'}`;
+      throw new Error(detail);
+    }
 
     if (!response.ok || result.Errors?.length) {
       const errorMessages = result.Errors?.map((e) => `${e.Code}: ${e.Message}`).join(', ');

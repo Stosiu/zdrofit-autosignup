@@ -1,7 +1,7 @@
 import { input, password as passwordPrompt, confirm } from '@inquirer/prompts';
 import { clubSelect, BACK_VALUE as CLUB_BACK_VALUE } from './club-select.js';
 import { toggleFavoriteClub } from './accounts.js';
-import { ZdrofitApiClient } from '~/core/client.js';
+import { ZdrofitApiClient, isTokenFresh } from '~/core/client.js';
 import { loadAccounts, saveAccount } from './accounts.js';
 import type { SavedAccount } from './accounts.js';
 import { log } from './log.js';
@@ -63,6 +63,7 @@ async function offerSaveAccount(client: ZdrofitApiClient, loginResult: LoginResu
 }
 
 async function tryTokenAuth(client: ZdrofitApiClient, account: SavedAccount): Promise<boolean> {
+  if (!isTokenFresh(account.token)) return false;
   client.setTokens(account.token);
   try {
     await client.getAvailableClubs();
@@ -112,7 +113,7 @@ async function authFlow(client: ZdrofitApiClient): Promise<string> {
     return account.name;
   }
 
-  console.log(log.warn('Session expired, re-authenticating...'));
+  console.log(log.dim('Token expired or expiring soon, re-authenticating...'));
   if (await loginWithSavedCredentials(client, account)) {
     return account.name;
   }
@@ -149,6 +150,9 @@ const bookingCallbacks: BookingCallbacks = {
   onAttempt(attempt, error) {
     console.log(log.dim(`  Attempt ${attempt}: ${error}`));
   },
+  onNewError(error, firstSeenAttempt) {
+    console.log(log.warn(`  ⚠ New error type at attempt ${firstSeenAttempt}: ${error}`));
+  },
   onBooked(attempt) {
     if (attempt === 1) {
       console.log(log.success('Booked!'));
@@ -156,8 +160,14 @@ const bookingCallbacks: BookingCallbacks = {
       console.log(log.success(`\nBooked on attempt ${attempt}!`));
     }
   },
-  onTimeout(attempts, durationSec) {
+  onTimeout(attempts, durationSec, errorSummary) {
     console.error(log.error(`\nTimeout: failed to book after ${attempts} attempts (${durationSec}s).`));
+    if (errorSummary.size > 0) {
+      console.error(log.error('Error summary:'));
+      for (const [msg, count] of errorSummary) {
+        console.error(log.error(`  ${count}x — ${msg}`));
+      }
+    }
   },
 };
 
@@ -257,6 +267,7 @@ async function main() {
   await startupUpdateCheck();
 
   const client = new ZdrofitApiClient(BASE_URL);
+  client.debug = process.argv.includes('--debug');
   const accountName = await authFlow(client);
 
   const clubs = await client.getAvailableClubs();

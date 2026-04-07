@@ -26,6 +26,7 @@ function makeClass(overrides: Partial<ClassItem> = {}): ClassItem {
 function mockClient(overrides: Partial<ZdrofitApiClient> = {}): ZdrofitApiClient {
   return {
     bookClass: vi.fn().mockResolvedValue({ Status: 'Success' } as BookClassResponse),
+    refreshAuth: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   } as unknown as ZdrofitApiClient;
 }
@@ -40,6 +41,7 @@ function mockCallbacks(): MockedCallbacks {
     onCountdownTick: vi.fn<BookingCallbacks['onCountdownTick']>(),
     onRapidFireStart: vi.fn<BookingCallbacks['onRapidFireStart']>(),
     onAttempt: vi.fn<BookingCallbacks['onAttempt']>(),
+    onNewError: vi.fn<BookingCallbacks['onNewError']>(),
     onBooked: vi.fn<BookingCallbacks['onBooked']>(),
     onTimeout: vi.fn<BookingCallbacks['onTimeout']>(),
   };

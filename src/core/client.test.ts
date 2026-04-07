@@ -1,7 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { ZdrofitApiClient } from './client.js';
+import { ZdrofitApiClient, isTokenFresh } from './client.js';
 import { BookingError } from './types.js';
 import type { WeeklyClassesResponse } from './types.js';
+
+function makeJwt(exp: number): string {
+  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ exp })).toString('base64url');
+  return `${header}.${payload}.fake-signature`;
+}
 
 function mockFetchResponse(overrides: {
   ok?: boolean;
@@ -15,6 +21,7 @@ function mockFetchResponse(overrides: {
     status: overrides.status ?? 200,
     statusText: overrides.statusText ?? 'OK',
     json: () => Promise.resolve(overrides.body ?? {}),
+    text: () => Promise.resolve(JSON.stringify(overrides.body ?? {})),
     headers: overrides.headers ?? new Headers(),
   } as unknown as Response;
 }
@@ -313,7 +320,7 @@ describe('ZdrofitApiClient headers', () => {
 
     const callHeaders = (fetch as any).mock.calls[0][1].headers;
     expect(callHeaders['Authorization']).toBe('Bearer my-jwt');
-    expect(callHeaders['Cookie']).toBeUndefined();
+    expect(callHeaders['Cookie']).toBe('CpAuthToken=my-jwt');
   });
 
   it('includes Cookie header when cookie token is set', async () => {
@@ -341,5 +348,49 @@ describe('ZdrofitApiClient headers', () => {
     const callHeaders = (fetch as any).mock.calls[0][1].headers;
     expect(callHeaders['Authorization']).toBeUndefined();
     expect(callHeaders['Cookie']).toBeUndefined();
+  });
+});
+
+describe('isTokenFresh', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('returns true when token expires in more than 24 hours', () => {
+    const exp = Math.floor((Date.now() + 25 * 60 * 60 * 1000) / 1000);
+    expect(isTokenFresh(makeJwt(exp))).toBe(true);
+  });
+
+  it('returns false when token expires in less than 24 hours', () => {
+    const exp = Math.floor((Date.now() + 23 * 60 * 60 * 1000) / 1000);
+    expect(isTokenFresh(makeJwt(exp))).toBe(false);
+  });
+
+  it('returns false when token is already expired', () => {
+    const exp = Math.floor((Date.now() - 60 * 1000) / 1000);
+    expect(isTokenFresh(makeJwt(exp))).toBe(false);
+  });
+
+  it('returns false for exactly 24 hours remaining', () => {
+    const exp = Math.floor((Date.now() + 24 * 60 * 60 * 1000) / 1000);
+    expect(isTokenFresh(makeJwt(exp))).toBe(false);
+  });
+
+  it('returns false for empty string', () => {
+    expect(isTokenFresh('')).toBe(false);
+  });
+
+  it('returns false for malformed token', () => {
+    expect(isTokenFresh('not-a-jwt')).toBe(false);
+  });
+
+  it('returns false for token with invalid base64 payload', () => {
+    expect(isTokenFresh('header.!!!invalid!!!.signature')).toBe(false);
+  });
+
+  it('returns false for token with no exp claim', () => {
+    const header = Buffer.from('{}').toString('base64url');
+    const payload = Buffer.from(JSON.stringify({ sub: '123' })).toString('base64url');
+    expect(isTokenFresh(`${header}.${payload}.sig`)).toBe(false);
   });
 });

@@ -32,7 +32,7 @@ jobs:
           VERSION: ${{ github.ref_name }}
         run: |
           npx @sentry/cli releases new "zdrofit-autosignup@${VERSION#v}"
-          npx @sentry/cli releases files "zdrofit-autosignup@${VERSION#v}" upload-sourcemaps dist/sentry --ext js --ext map
+          npx @sentry/cli sourcemaps upload dist/sentry --release "zdrofit-autosignup@${VERSION#v}"
           npx @sentry/cli releases finalize "zdrofit-autosignup@${VERSION#v}"
 
       - name: Build macOS (arm64)

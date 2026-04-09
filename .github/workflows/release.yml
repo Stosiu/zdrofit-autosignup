@@ -22,7 +22,7 @@ jobs:
         run: bun install
 
       - name: Build source maps for Sentry
-        run: bun build src/cli/main.ts --outdir dist/sentry --sourcemap=external
+        run: bun build src/cli/main.ts --outdir dist/sentry --sourcemap=external --target=bun
 
       - name: Create Sentry release
         env:

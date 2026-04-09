@@ -303,6 +303,44 @@ describe('ZdrofitApiClient bookClass', () => {
       }),
     );
   });
+
+  it('throws generic Error when response is not valid JSON', async () => {
+    const client = new ZdrofitApiClient('https://example.com');
+    client.setTokens('test');
+
+    const headers = new Headers();
+    headers.set('content-type', 'text/html');
+    headers.set('retry-after', '30');
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      statusText: 'Service Unavailable',
+      text: () => Promise.resolve('<html>Rate limited</html>'),
+      headers,
+    } as unknown as Response);
+
+    await expect(client.bookClass(12345, 141)).rejects.toThrow(
+      /BookClass HTTP 503.*text\/html.*Retry-After: 30.*Rate limited/,
+    );
+  });
+
+  it('throws generic Error for non-JSON with empty body', async () => {
+    const client = new ZdrofitApiClient('https://example.com');
+    client.setTokens('test');
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: false,
+      status: 502,
+      statusText: 'Bad Gateway',
+      text: () => Promise.resolve(''),
+      headers: new Headers(),
+    } as unknown as Response);
+
+    await expect(client.bookClass(12345, 141)).rejects.toThrow(
+      /BookClass HTTP 502.*\(empty body\)/,
+    );
+  });
 });
 
 describe('ZdrofitApiClient headers', () => {
@@ -348,6 +386,97 @@ describe('ZdrofitApiClient headers', () => {
     const callHeaders = (fetch as any).mock.calls[0][1].headers;
     expect(callHeaders['Authorization']).toBeUndefined();
     expect(callHeaders['Cookie']).toBeUndefined();
+  });
+});
+
+describe('ZdrofitApiClient refreshAuth', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('re-logs in with stored credentials', async () => {
+    const client = new ZdrofitApiClient('https://example.com');
+    const headers = new Headers();
+    headers.set('jwt-token', 'token-1');
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      mockFetchResponse({ body: { User: null, State: 'Ok' }, headers }),
+    );
+
+    await client.login('user@test.com', 'secret');
+    expect(client.isAuthenticated()).toBe(true);
+
+    const headers2 = new Headers();
+    headers2.set('jwt-token', 'token-2');
+    vi.mocked(fetch).mockResolvedValueOnce(
+      mockFetchResponse({ body: { User: null, State: 'Ok' }, headers: headers2 }),
+    );
+
+    await client.refreshAuth();
+    expect(client.getToken()).toBe('token-2');
+  });
+
+  it('does nothing when no credentials are stored', async () => {
+    const client = new ZdrofitApiClient('https://example.com');
+    client.setTokens('pre-set-token');
+
+    vi.spyOn(globalThis, 'fetch');
+    await client.refreshAuth();
+
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('ZdrofitApiClient getToken', () => {
+  it('returns null when not authenticated', () => {
+    const client = new ZdrofitApiClient('https://example.com');
+    expect(client.getToken()).toBeNull();
+  });
+
+  it('returns the jwt token after setTokens', () => {
+    const client = new ZdrofitApiClient('https://example.com');
+    client.setTokens('my-token');
+    expect(client.getToken()).toBe('my-token');
+  });
+});
+
+describe('ZdrofitApiClient debug logging', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('logs curl command when debug is enabled', async () => {
+    const client = new ZdrofitApiClient('https://example.com');
+    client.setTokens('test-jwt', 'test-cookie');
+    client.debug = true;
+
+    const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      mockFetchResponse({ body: { Status: 'Success' } }),
+    );
+
+    await client.bookClass(123, 141);
+
+    expect(consoleSpy).toHaveBeenCalledWith(
+      expect.stringContaining('[DEBUG] POST'),
+    );
+    expect(consoleSpy).toHaveBeenCalledWith(
+      expect.stringContaining("curl 'https://example.com/Classes/ClassCalendar/BookClass'"),
+    );
+  });
+
+  it('does not log when debug is disabled', async () => {
+    const client = new ZdrofitApiClient('https://example.com');
+    client.setTokens('test');
+
+    const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      mockFetchResponse({ body: { Status: 'Success' } }),
+    );
+
+    await client.bookClass(123, 141);
+
+    expect(consoleSpy).not.toHaveBeenCalled();
   });
 });
 

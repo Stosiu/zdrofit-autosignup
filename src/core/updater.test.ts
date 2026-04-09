@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { isNewerVersion, checkForUpdate, cleanupOldBinary } from './updater.js';
+import { isNewerVersion, checkForUpdate, cleanupOldBinary, applyUpdate } from './updater.js';
+import type { UpdateInfo } from './updater.js';
 
 describe('isNewerVersion', () => {
   it('detects newer major version', () => {
@@ -119,5 +120,110 @@ describe('cleanupOldBinary', () => {
   it('does nothing on non-windows', async () => {
     // On macOS/Linux this is a no-op
     await expect(cleanupOldBinary()).resolves.toBeUndefined();
+  });
+});
+
+vi.mock('node:fs/promises', () => ({
+  rename: vi.fn().mockResolvedValue(undefined),
+  unlink: vi.fn().mockResolvedValue(undefined),
+  chmod: vi.fn().mockResolvedValue(undefined),
+  mkdtemp: vi.fn().mockResolvedValue('/tmp/zdrofit-update-abc'),
+  rm: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('node:child_process', () => ({
+  execFile: vi.fn((_cmd: string, _args: string[], cb: (err: Error | null) => void) => cb(null)),
+}));
+
+vi.mock('node:stream/promises', () => ({
+  pipeline: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('node:fs', () => ({
+  createWriteStream: vi.fn().mockReturnValue({}),
+}));
+
+import { rename, unlink, chmod, mkdtemp, rm } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+
+function mockReadableStream(): ReadableStream {
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('binary-data'));
+      controller.close();
+    },
+  });
+}
+
+describe('applyUpdate', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal('fetch', vi.fn());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('downloads and replaces binary for non-zip asset on unix', async () => {
+    vi.mocked(fetch).mockResolvedValue({
+      ok: true,
+      body: mockReadableStream(),
+    } as unknown as Response);
+
+    const info: UpdateInfo = {
+      version: '2.0.0',
+      assetUrl: 'https://example.com/zdrofit-mac',
+      isZip: false,
+    };
+
+    await applyUpdate(info);
+
+    expect(fetch).toHaveBeenCalledWith(info.assetUrl, expect.objectContaining({
+      headers: { 'User-Agent': 'zdrofit-autosignup' },
+    }));
+    expect(rename).toHaveBeenCalled();
+    expect(chmod).toHaveBeenCalled();
+    expect(rm).toHaveBeenCalled();
+  });
+
+  it('downloads, unzips, and replaces binary for zip asset', async () => {
+    vi.mocked(fetch).mockResolvedValue({
+      ok: true,
+      body: mockReadableStream(),
+    } as unknown as Response);
+
+    const info: UpdateInfo = {
+      version: '2.0.0',
+      assetUrl: 'https://example.com/zdrofit-mac.zip',
+      isZip: true,
+    };
+
+    await applyUpdate(info);
+
+    expect(execFile).toHaveBeenCalledWith(
+      'unzip',
+      expect.arrayContaining(['-o']),
+      expect.any(Function),
+    );
+    expect(rename).toHaveBeenCalled();
+    expect(chmod).toHaveBeenCalled();
+  });
+
+  it('cleans up temp directory even on download failure', async () => {
+    vi.mocked(fetch).mockResolvedValue({
+      ok: false,
+      status: 404,
+      body: null,
+    } as unknown as Response);
+
+    const info: UpdateInfo = {
+      version: '2.0.0',
+      assetUrl: 'https://example.com/missing',
+      isZip: false,
+    };
+
+    await expect(applyUpdate(info)).rejects.toThrow('Download failed');
+    expect(rm).toHaveBeenCalledWith('/tmp/zdrofit-update-abc', { recursive: true });
   });
 });

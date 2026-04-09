@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/node';
+import * as Sentry from '@sentry/bun';
 import pkg from '../../package.json' with { type: 'json' };
 
 const DSN = 'https://149a7f16e0c13adfdbb3416899bb52e8@o4511056994893824.ingest.de.sentry.io/4511180384370768';

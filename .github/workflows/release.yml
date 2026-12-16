@@ -28,7 +28,7 @@ jobs:
   macos:
     runs-on: macos-latest
     env:
-      SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' }}
+      SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_API_KEY != '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable

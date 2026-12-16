@@ -13,8 +13,8 @@ use zdrofit_core::types::{Club, MyActivity, WeeklyClassesResponse};
 use zdrofit_core::updater::{Relaunch, Update};
 
 use crate::{
-    App, CancelFlow, CancelPhase, Job, JobPhase, LogLine, LoginForm, Page, Screen, Toast, Tone,
-    UpdateState, theme, view,
+    App, CancelCheck, CancelFlow, CancelPhase, Cancelled, Job, JobPhase, LogLine, LoginForm, Page,
+    Screen, Toast, Tone, UpdateState, theme, view,
 };
 
 const SIZE: (f32, f32) = (1180.0, 760.0);
@@ -217,6 +217,24 @@ fn render_screens() {
     });
     render(&app, "07c-cancel-confirm");
     app.cancel = None;
+
+    let mut yoga = app.upcoming[1].clone();
+    yoga.id = 98;
+    yoga.name = "Zumba".into();
+    yoga.is_stand_by = false;
+    app.cancelled = vec![
+        Cancelled {
+            activity: yoga,
+            at: Utc::now() - TimeDelta::minutes(12),
+            check: CancelCheck::StillListed,
+        },
+        Cancelled {
+            activity: app.upcoming.remove(0),
+            at: Utc::now(),
+            check: CancelCheck::Confirmed(Utc::now()),
+        },
+    ];
+    render(&app, "07d-cancelled");
 
     app.page = Page::Job(1);
     render(&app, "08-job-waiting");

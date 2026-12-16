@@ -85,6 +85,7 @@ pub struct App {
     upcoming: Vec<MyActivity>,
     upcoming_loading: bool,
     cancel: Option<CancelFlow>,
+    cancelled: Vec<Cancelled>,
     jobs: Vec<Job>,
     next_job_id: u64,
     toast: Option<Toast>,
@@ -116,6 +117,20 @@ pub struct LoginForm {
     pub remember: bool,
     pub busy: bool,
     pub error: Option<String>,
+}
+
+pub struct Cancelled {
+    pub activity: MyActivity,
+    pub at: DateTime<Utc>,
+    pub check: CancelCheck,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum CancelCheck {
+    Checking,
+    Confirmed(DateTime<Utc>),
+    StillListed,
+    Unknown(String),
 }
 
 pub struct CancelFlow {
@@ -244,6 +259,7 @@ pub enum Message {
     ConfirmCancel,
     KeepBooking,
     BookingCancelled(i64, Result<(), String>),
+    CancellationVerified(i64, Result<Vec<MyActivity>, String>),
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
@@ -467,6 +483,7 @@ impl App {
             upcoming: Vec::new(),
             upcoming_loading: false,
             cancel: None,
+            cancelled: Vec::new(),
             jobs: Vec::new(),
             next_job_id: 1,
             toast: None,
@@ -562,6 +579,7 @@ impl App {
         self.club_query.clear();
         self.upcoming.clear();
         self.cancel = None;
+        self.cancelled.clear();
         self.page = Page::Clubs;
     }
 
@@ -1335,26 +1353,82 @@ impl App {
                 )
             }
             Message::BookingCancelled(activity_id, result) => {
-                let name = self
-                    .cancel
-                    .take()
-                    .filter(|f| f.activity.id == activity_id)
-                    .map(|f| f.activity.name)
-                    .unwrap_or_default();
+                let Some(flow) = self.cancel.take().filter(|f| f.activity.id == activity_id) else {
+                    return Task::none();
+                };
+                let name = flow.activity.name.clone();
                 match result {
                     Ok(()) => {
-                        self.toast(Tone::Success, format!("{name} is cancelled."));
-                        self.upcoming.retain(|a| a.id != activity_id);
+                        self.cancelled.retain(|c| c.activity.id != activity_id);
+                        self.cancelled.push(Cancelled {
+                            activity: flow.activity,
+                            at: Utc::now(),
+                            check: CancelCheck::Checking,
+                        });
+                        self.toast(
+                            Tone::Info,
+                            format!("Zdrofit accepted the cancellation of {name}. Checking your bookings…"),
+                        );
+                        self.upcoming_loading = true;
+                        let verify = Task::perform(load_upcoming(self.client.clone()), move |r| {
+                            Message::CancellationVerified(activity_id, r)
+                        });
+                        match self.club.clone() {
+                            Some(club) => Task::batch([verify, self.open_club(club)]),
+                            None => verify,
+                        }
                     }
                     Err(error) => {
-                        self.toast(Tone::Error, format!("Could not cancel {name}: {error}"))
+                        self.toast(Tone::Error, format!("Could not cancel {name}: {error}"));
+                        self.refresh_upcoming()
                     }
                 }
-                let upcoming = self.refresh_upcoming();
-                match self.club.clone() {
-                    Some(club) => Task::batch([upcoming, self.open_club(club)]),
-                    None => upcoming,
-                }
+            }
+            Message::CancellationVerified(activity_id, result) => {
+                self.upcoming_loading = false;
+                let Some(record) = self
+                    .cancelled
+                    .iter_mut()
+                    .find(|c| c.activity.id == activity_id)
+                else {
+                    return Task::none();
+                };
+                let name = record.activity.name.clone();
+                let (tone, text) = match result {
+                    Ok(mut upcoming) => {
+                        upcoming.sort_by(|a, b| a.start_time.cmp(&b.start_time));
+                        let listed = upcoming.iter().any(|a| a.id == activity_id);
+                        self.upcoming = upcoming;
+                        if listed {
+                            record.check = CancelCheck::StillListed;
+                            (
+                                Tone::Warning,
+                                format!(
+                                    "Zdrofit still lists {name} in your bookings. Check it on zdrofit.pl."
+                                ),
+                            )
+                        } else {
+                            record.check = CancelCheck::Confirmed(Utc::now());
+                            (
+                                Tone::Success,
+                                format!(
+                                    "{name} is cancelled. Zdrofit no longer lists it in your bookings."
+                                ),
+                            )
+                        }
+                    }
+                    Err(error) => {
+                        record.check = CancelCheck::Unknown(error.clone());
+                        (
+                            Tone::Warning,
+                            format!(
+                                "Zdrofit accepted the cancellation of {name}, but your bookings could not be checked: {error}"
+                            ),
+                        )
+                    }
+                };
+                self.toast(tone, text);
+                Task::none()
             }
         }
     }

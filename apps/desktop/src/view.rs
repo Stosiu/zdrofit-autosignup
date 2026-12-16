@@ -16,8 +16,8 @@ use crate::theme::{
     WARNING,
 };
 use crate::{
-    App, CancelFlow, CancelPhase, Job, JobPhase, LoginForm, Message, Page, Screen, Tone,
-    UpdateState, VERSION, version_label,
+    App, CancelCheck, CancelFlow, CancelPhase, Cancelled, Job, JobPhase, LoginForm, Message, Page,
+    Screen, Tone, UpdateState, VERSION, version_label,
 };
 
 const SIDEBAR_WIDTH: f32 = 248.0;
@@ -1169,19 +1169,18 @@ fn date_block<'a>(day: NaiveDate, tone: Color) -> Element<'a, Message> {
     .into()
 }
 
-fn upcoming_card<'a>(app: &'a App, activity: &'a MyActivity) -> Element<'a, Message> {
+fn activity_meta(activity: &MyActivity) -> String {
     let starts = schedule::parse_start_time(&activity.start_time);
     let ends = activity
         .end_time
         .as_deref()
         .and_then(schedule::parse_start_time);
-    let tone = if activity.is_stand_by { WARNING } else { INFO };
     let time = match (starts, ends) {
         (Some(s), Some(e)) => format!("{}–{}", s.format("%H:%M"), e.format("%H:%M")),
         (Some(s), None) => s.format("%H:%M").to_string(),
         _ => activity.start_time.clone(),
     };
-    let meta = [
+    [
         Some(time),
         activity.club.clone(),
         activity.zone.as_deref().map(zone_name),
@@ -1191,7 +1190,70 @@ fn upcoming_card<'a>(app: &'a App, activity: &'a MyActivity) -> Element<'a, Mess
     .flatten()
     .filter(|s| !s.is_empty())
     .collect::<Vec<_>>()
-    .join("  ·  ");
+    .join("  ·  ")
+}
+
+fn cancelled_card(record: &Cancelled) -> Element<'_, Message> {
+    let activity = &record.activity;
+    let (label, tone, glyph) = match &record.check {
+        CancelCheck::Checking => ("Checking with Zdrofit…".to_string(), MUTED, Icon::Clock),
+        CancelCheck::Confirmed(at) => (
+            format!("Cancelled · confirmed {}", local(at).format("%H:%M")),
+            ACCENT,
+            Icon::Check,
+        ),
+        CancelCheck::StillListed => ("Still listed by Zdrofit".to_string(), WARNING, Icon::Alert),
+        CancelCheck::Unknown(_) => ("Not confirmed".to_string(), WARNING, Icon::Alert),
+    };
+    let detail = match &record.check {
+        CancelCheck::Confirmed(_) => {
+            "Zdrofit no longer lists this class in your bookings.".to_string()
+        }
+        CancelCheck::Checking => "Asking Zdrofit for your bookings…".to_string(),
+        CancelCheck::StillListed => {
+            "Zdrofit accepted the request but still lists the class. Check it on zdrofit.pl."
+                .to_string()
+        }
+        CancelCheck::Unknown(error) => {
+            format!("Zdrofit accepted the request. Checking failed: {error}")
+        }
+    };
+    let block: Element<'_, Message> = match schedule::parse_start_time(&activity.start_time) {
+        Some(s) => date_block(s.date_naive(), FAINT),
+        None => space::horizontal().width(60).into(),
+    };
+    container(
+        row![
+            block,
+            column![
+                text(activity.name.clone())
+                    .size(15)
+                    .font(INTER_SEMIBOLD)
+                    .color(MUTED),
+                muted(activity_meta(activity)).size(12),
+                text(format!(
+                    "Cancelled at {}. {detail}",
+                    local(&record.at).format("%H:%M")
+                ))
+                .size(12)
+                .color(FAINT),
+            ]
+            .spacing(4)
+            .width(Length::Fill),
+            chip(label, tone, Some(glyph)),
+        ]
+        .spacing(16)
+        .align_y(Alignment::Center),
+    )
+    .padding(14)
+    .style(theme::card)
+    .into()
+}
+
+fn upcoming_card<'a>(app: &'a App, activity: &'a MyActivity) -> Element<'a, Message> {
+    let starts = schedule::parse_start_time(&activity.start_time);
+    let tone = if activity.is_stand_by { WARNING } else { INFO };
+    let meta = activity_meta(activity);
     let badge = if activity.is_stand_by {
         chip(
             match activity.stand_by_queue_number {
@@ -1287,6 +1349,7 @@ fn bookings_page(app: &App) -> Element<'_, Message> {
     }
 
     list = list.push(section_label("Upcoming classes", app.upcoming.len()));
+
     if app.upcoming.is_empty() {
         list = list.push(if app.upcoming_loading {
             empty_state(Icon::Clock, "Loading your bookings…", "Asking Zdrofit for your calendar.", None)
@@ -1301,6 +1364,14 @@ fn bookings_page(app: &App) -> Element<'_, Message> {
     } else {
         for activity in &app.upcoming {
             list = list.push(upcoming_card(app, activity));
+        }
+    }
+
+    if !app.cancelled.is_empty() {
+        list = list.push(space::vertical().height(16));
+        list = list.push(section_label("Cancelled", app.cancelled.len()));
+        for record in app.cancelled.iter().rev() {
+            list = list.push(cancelled_card(record));
         }
     }
 

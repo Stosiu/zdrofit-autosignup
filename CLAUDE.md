@@ -4,73 +4,59 @@ AI-first developed utility. All code in this project is authored and maintained 
 
 ## Tech Stack
 
-- TypeScript + Node.js (ES modules)
-- Vitest for testing
-- oxlint for linting
-- Native `fetch` API (no HTTP client dependencies)
-- Inquirer for interactive prompts
-- Chalk for terminal colors
+- Rust (edition 2024), Cargo workspace
+- iced 0.14 for the desktop UI (tokio executor, wgpu/tiny-skia renderer, bundled Inter font)
+- reqwest + serde for the Zdrofit ClientPortal API
+- keyring for passwords and session tokens (macOS Keychain, Windows Credential Manager, Secret Service on Linux)
+- wiremock for HTTP tests
+- `website/` is a separate Next.js static site (npm)
 
 ## Project Structure
 
 ```
-src/
-  core/
-    client.ts           # HTTP client for Zdrofit ClientPortal API
-    client.test.ts      # Client tests (auth, login, clubs, classes, booking, headers)
-    types.ts            # API types, AuthConfig, BookingError
-    types.test.ts       # BookingError tests
-    booking.ts          # scheduleAndBook orchestration (I/O-decoupled via callbacks)
-    class.ts            # flattenClasses, isClassBookable
-    class.test.ts       # Class filtering/bookability tests
-    time.ts             # sleep, formatCountdown
-  cli/
-    main.ts             # Entry point — prompts, terminal I/O only
-    accounts.ts         # Saved account persistence (~/.zdrofit-accounts.json)
-    account-select.ts   # Custom Inquirer prompt for account selection
-    class-search.ts     # Custom Inquirer prompt for class search with date navigation
-    class-display.ts    # Terminal formatting helpers (status colors, table rows)
-    log.ts              # Chalk-based colored logging
+crates/zdrofit-core/      # no UI code
+  src/client.rs           # ClientPortal HTTP client (login, identity, clubs, weekly classes, book)
+  src/booking.rs          # wait-for-window + rapid-fire booking, reports BookingEvent over a channel
+  src/schedule.rs         # flattening WeeklyClasses, Europe/Warsaw times, availability, countdown format
+  src/session.rs          # JWT expiry and session state
+  src/accounts.rs         # accounts.json metadata, keychain secrets, import of the old CLI file
+  src/updater.rs          # latest.json manifest check
+  tests/client.rs         # wiremock tests for client and booking
+apps/desktop/             # iced app, binary name `zdrofit`
+  src/main.rs             # state, messages, update
+  src/view.rs             # screens
+  src/theme.rs            # palette and widget styles
+  src/icons.rs            # inline SVG icons
+  assets/                 # fonts, window icon (raw RGBA), macOS .icns
+scripts/                  # macOS bundle Info.plist, Start Zdrofit.command, README.txt for the zip
+website/                  # landing page
 ```
 
 ## Architecture
 
-- `core/` contains all Zdrofit API interaction, domain logic, and updater — no terminal I/O
-- `cli/` contains all interactive prompts and terminal output — no business logic
-- `core/booking.ts` uses a `BookingCallbacks` interface to decouple I/O from orchestration
-- `core/class.ts` handles class filtering and bookability checks
-- `core/time.ts` handles Warsaw timezone calculations for booking windows
-- `core/client.ts` wraps all Zdrofit ClientPortal HTTP endpoints
-- Tests are colocated next to their source files
-- Path aliases use `~/` mapped to `src/` (configured in tsconfig.json)
+- `zdrofit-core` holds all API interaction and domain logic; `apps/desktop` holds only UI state and rendering.
+- Zdrofit `StartTime` values are naive Europe/Warsaw times; they are parsed with chrono-tz, never as local machine time.
+- Booking window opens 48 hours before the class start (`schedule::BOOKING_WINDOW`).
+- Waiting uses wall-clock checks in steps of at most 15 s, because a monotonic clock stops while the computer sleeps.
+- `Clubs/GetAvailableClassesClubs` and `WeeklyClasses` answer without a session, so session validity is checked with `POST Auth/Login/Identity` (401 when the token is invalid).
+- The app reads the keychain only when an account is opened; account cards use `session_expires_at` from accounts.json. Every new ad-hoc signed build makes macOS ask once for keychain access.
 
 ## Commands
 
-- `npm start` — run the interactive CLI
-- `npm test` — run all tests
-- `npm run typecheck` — TypeScript type checking
-- `npm run lint` — oxlint
-- `npm run build` — compile single binary for current platform (requires Bun)
-- `npm run build:mac` — cross-compile macOS arm64 binary
-- `npm run build:windows` — cross-compile Windows x64 binary
+- `cargo run -p zdrofit-desktop` — run the app
+- `cargo test --workspace` — run all tests
+- `cargo clippy --workspace --all-targets -- -D warnings` — lint
+- `cargo fmt --all` — format
 
 ## Releasing
 
-Binaries are built by Bun's `--compile` flag, which bundles the entire app + runtime into a single executable. The GitHub Actions workflow at `.github/workflows/release.yml` handles this automatically.
+1. Bump `version` in `[workspace.package]` in `Cargo.toml` and commit to `main` (the website reads its version from there too)
+2. Tag: `git tag v<version>` and push the tag
+3. `.github/workflows/release.yml` builds macOS arm64 (`Zdrofit.app` plus a bare `zdrofit-mac` binary, ad-hoc signed), Windows x64 and Linux x64, publishes a GitHub Release, uploads to BunnyCDN and rewrites `latest.json`
 
-To create a release:
-1. Bump `version` in `package.json` to match the new tag (e.g., `"version": "1.1.0"`)
-2. Commit and push to `main`
-3. Tag the commit: `git tag v<version>` (e.g., `git tag v1.1.0`)
-4. Push the tag: `git push origin v<version>`
-5. The release workflow builds binaries, publishes a GitHub Release, and uploads to BunnyCDN
-
-Output binaries: `dist/zdrofit-mac`, `dist/zdrofit.exe`
+The bare `zdrofit-mac` in the macOS zip exists so the old TypeScript CLI (≤ 1.9.8) can update itself: its updater unzips the archive and replaces itself with `zdrofit-mac`.
 
 ## Conventions
 
-- All local imports use `~/` path alias
-- Import extensions use `.js` (NodeNext module resolution)
-- No default exports
-- `BookingError` is the typed error for API booking failures
-- Booking window opens 48 hours before the class start time (`BOOKING_WINDOW_MS`)
+- No comments in code
+- `ApiError` is the typed error for API failures; `ApiError::is_already_booked` detects the `AlreadyBooked` code

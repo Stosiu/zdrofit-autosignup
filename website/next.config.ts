@@ -12,13 +12,12 @@ function getGitHash(): string {
 }
 
 function getVersion(): string {
-  for (const rel of ['../package.json', '../../package.json']) {
-    try {
-      const pkg = JSON.parse(readFileSync(resolve(import.meta.dirname, rel), 'utf-8'));
-      if (pkg.version) return pkg.version;
-    } catch {}
+  try {
+    const manifest = readFileSync(resolve(import.meta.dirname, '../Cargo.toml'), 'utf-8');
+    return manifest.match(/\[workspace\.package\][^[]*?^version\s*=\s*"([^"]+)"/m)?.[1] ?? '0.0.0';
+  } catch {
+    return '0.0.0';
   }
-  return '0.0.0';
 }
 
 const nextConfig: NextConfig = {

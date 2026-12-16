@@ -1,6 +1,6 @@
 # zdrofit-autosignup
 
-Automated class booking tool for [Zdrofit](https://zdrofit.pl/) gyms. Browse the weekly schedule, pick a class, and book it — or schedule an automatic booking that fires the moment registration opens.
+Desktop app for booking [Zdrofit](https://zdrofit.pl/) gym classes. Browse the weekly schedule, pick a class, and book it — or schedule an automatic booking that fires the moment registration opens.
 
 <p align="center">
   <img src=".github/demo.gif" alt="Demo" width="720" />
@@ -8,12 +8,12 @@ Automated class booking tool for [Zdrofit](https://zdrofit.pl/) gyms. Browse the
 
 ## How It Works
 
-1. **Log in** with your Zdrofit email and password
-2. **Pick your club** from your available locations
-3. **Browse classes** — scroll through the next 6 days, type to search
-4. **Book** — books immediately, or if registration hasn't opened yet, waits and books automatically the moment it does
+1. **Log in** with your Zdrofit email and password, or pick a saved account
+2. **Pick your club** — star the ones you use so they stay on top
+3. **Browse classes** — switch between the next 7 days, search by class or trainer
+4. **Book** — books immediately, or if registration hasn't opened yet, counts down and books the moment it does (48 hours before the class)
 
-That's it. No config files, no scheduling — just run it and pick a class.
+The session is checked when you pick an account and renewed automatically, including a minute before registration opens.
 
 For more details, visit the website: **[zdrofit.stosiu.dev](https://zdrofit.stosiu.dev)**
 
@@ -21,15 +21,17 @@ For more details, visit the website: **[zdrofit.stosiu.dev](https://zdrofit.stos
 
 | Platform | Download |
 |----------|----------|
-| macOS (Apple Silicon) | [zdrofit-mac.zip](https://github.com/Stosiu/zdrofit-autosignup/releases/latest/download/zdrofit-mac.zip) |
-| Windows | [zdrofit.exe](https://github.com/Stosiu/zdrofit-autosignup/releases/latest/download/zdrofit.exe) |
+| macOS (Apple Silicon) | [zdrofit-mac.zip](https://cdn.stosiu.dev/zdrofit-autosignup/latest/zdrofit-mac.zip) |
+| Windows (x64) | [zdrofit.exe](https://cdn.stosiu.dev/zdrofit-autosignup/latest/zdrofit.exe) |
+| Linux (x64) | [zdrofit-linux.tar.gz](https://cdn.stosiu.dev/zdrofit-autosignup/latest/zdrofit-linux.tar.gz) |
 
 ### macOS
 
 1. Download and unzip `zdrofit-mac.zip`
-2. Double-click **Start Zdrofit.command** to launch
+2. Double-click **Start Zdrofit.command** the first time (see `README.txt` inside the zip)
+3. Afterwards you can move `Zdrofit.app` to Applications and open it like any other app
 
-> The `.command` script removes the macOS quarantine flag automatically, so you won't get a "developer cannot be verified" warning.
+> The app is not signed with an Apple Developer certificate. The `.command` script removes the quarantine flag so macOS lets it run.
 
 ### Windows
 
@@ -38,32 +40,42 @@ For more details, visit the website: **[zdrofit.stosiu.dev](https://zdrofit.stos
 
 > Windows Defender may show a SmartScreen warning on first run. Click **More info** → **Run anyway**.
 
+### Linux
+
+```
+tar xzf zdrofit-linux.tar.gz && ./zdrofit
+```
+
+Saved passwords need a Secret Service provider (GNOME Keyring or KWallet).
+
 ### Updating
 
-The app checks for updates on startup. When a new version is available, it asks if you want to update. You can also force a check:
-
-```
-zdrofit-mac --update
-```
+The app checks for a new version on startup and shows a download link when one is available.
 
 ## Privacy & Security
 
 This app runs entirely on your machine. Your credentials are **never sent to any external service** — they go directly to the official Zdrofit ClientPortal API, exactly as your browser would.
 
-If you choose to save your login, credentials are stored locally on your disk:
+If you choose to remember an account, the password and session token are stored in the system keychain (macOS Keychain, Windows Credential Manager, Secret Service on Linux). Only the account name, email, favourite clubs and session expiry are kept in a plain file:
 
 | OS | Path |
 |----|------|
-| macOS / Linux | `~/.zdrofit-accounts.json` |
-| Windows | `C:\Users\<you>\.zdrofit-accounts.json` |
+| macOS | `~/Library/Application Support/dev.stosiu.zdrofit/accounts.json` |
+| Windows | `%APPDATA%\stosiu\zdrofit\config\accounts.json` |
+| Linux | `~/.config/zdrofit/accounts.json` |
 
-The app reuses your saved session between runs, so you don't have to log in every time. No data is collected, no analytics, no telemetry. Nothing leaves your computer except requests to Zdrofit.
+Accounts saved by the old command-line version (`~/.zdrofit-accounts.json`) are imported on first launch. That old file is left in place; delete it once the import worked, as it holds passwords in plain text.
 
-## Tips
+No data is collected, no analytics, no telemetry. Nothing leaves your computer except requests to Zdrofit and the update check.
 
-- Use arrow keys and type to filter the class list
-- The app remembers multiple accounts and lets you switch between them
-- Press `Ctrl+C` at any time to exit
+## Development
+
+The app is written in Rust with [iced](https://iced.rs). It draws its own widgets with a bundled font, so it looks the same on macOS, Windows and Linux.
+
+```
+cargo run -p zdrofit-desktop     # run the app
+cargo test --workspace           # run tests
+```
 
 ## Disclaimer
 

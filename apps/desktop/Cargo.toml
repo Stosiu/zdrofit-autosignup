@@ -1,0 +1,17 @@
+[package]
+name = "zdrofit-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "zdrofit"
+path = "src/main.rs"
+
+[dependencies]
+zdrofit-core.workspace = true
+tokio.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+iced = { version = "0.14", features = ["tokio", "svg"] }
+open = "5"

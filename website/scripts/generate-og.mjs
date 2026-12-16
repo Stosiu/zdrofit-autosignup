@@ -8,8 +8,8 @@ const outDir = resolve(__dirname, '../public');
 
 mkdirSync(outDir, { recursive: true });
 
-const pkg = JSON.parse(readFileSync(resolve(__dirname, '../../package.json'), 'utf-8'));
-const version = pkg.version ?? '0.0.0';
+const manifest = readFileSync(resolve(__dirname, '../../Cargo.toml'), 'utf-8');
+const version = manifest.match(/\[workspace\.package\][^[]*?^version\s*=\s*"([^"]+)"/m)?.[1] ?? '0.0.0';
 
 const WIDTH = 1200;
 const HEIGHT = 630;

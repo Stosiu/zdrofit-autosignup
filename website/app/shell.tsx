@@ -7,13 +7,10 @@ const STYLES = [
   '/assets/system.css',
   '/assets/ui/cards.css',
   '/assets/motion/motion.css',
-  '/assets/backgrounds/backgrounds.css',
   '/assets/layout/layout.css',
   '/assets/icons/icon.css',
   '/site.css',
 ];
-
-const MODULES = ['/assets/moments/moments.js', '/assets/moments/lib.js', '/assets/moments/word-highlight/moment.js'];
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -71,10 +68,6 @@ export function Shell({ locale, children }: { locale: Locale; children: ReactNod
               "document.documentElement.classList.add('m-enter','mo-js');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700);setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)",
           }}
         />
-        <script src="/assets/backgrounds/backgrounds.js" />
-        {MODULES.map((href) => (
-          <link key={href} rel="modulepreload" href={href} />
-        ))}
       </head>
       <body>
         {children}

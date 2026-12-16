@@ -1,12 +1,22 @@
-import type { CSSProperties } from 'react';
-import { COMMIT, DOWNLOADS, REPO_URL, VERSION, content, type Locale } from './content';
+import { COMMIT, DOWNLOADS, REPO_URL, VERSION, content, type Locale, type Platform } from './content';
+import { PlatformIcon } from './platform-icon';
 
-function Arrow() {
+const PLATFORMS: Platform[] = ['mac', 'windows', 'linux'];
+
+function Downloads({ labels }: { labels: Record<Platform, string> }) {
   return (
-    <svg className="m-arrow" viewBox="0 0 12 12" aria-hidden="true">
-      <path className="m-arrow__stem" d="M1 6h8" />
-      <path className="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5" />
-    </svg>
+    <div className="btn-row downloads">
+      {PLATFORMS.map((platform) => (
+        <a
+          key={platform}
+          className={`btn ${platform === 'mac' ? 'btn--primary' : 'btn--secondary'}`}
+          href={DOWNLOADS[platform]}
+        >
+          <PlatformIcon platform={platform} />
+          {labels[platform]}
+        </a>
+      ))}
+    </div>
   );
 }
 
@@ -39,7 +49,6 @@ function Shot({
 
 export function Landing({ locale }: { locale: Locale }) {
   const t = content[locale];
-  const corner = { '--ax': '56px', '--ay': '56px', '--w': '760px' } as CSSProperties;
 
   return (
     <>
@@ -98,17 +107,9 @@ export function Landing({ locale }: { locale: Locale }) {
                 </a>
                 <h1 id="hero-h">{t.hero.h1}</h1>
                 <p className="hero__lead">{t.hero.lead}</p>
-                <div className="btn-row">
-                  <a className="btn btn--primary" href={DOWNLOADS.mac}>
-                    {t.download.mac}
-                    <Arrow />
-                  </a>
-                  <a className="btn btn--secondary" href={DOWNLOADS.windows}>
-                    {t.download.windows}
-                  </a>
-                </div>
+                <Downloads labels={t.download} />
               </div>
-              <div className="hero__window" data-fx="painterly-landscape" data-fx-seed="7">
+              <div className="hero__window">
                 <Shot className="ly-piece" src="/screens/04-schedule-today.webp" alt={t.hero.alt} priority />
               </div>
             </div>
@@ -128,14 +129,14 @@ export function Landing({ locale }: { locale: Locale }) {
                 </a>
               </div>
             </div>
-            <Shot className="app-shot fill" src="/screens/07-bookings.webp" alt={t.app.alt} />
+            <Shot className="app-shot" src="/screens/07-bookings.webp" alt={t.app.alt} />
           </div>
         </section>
 
         <section className="section" id="booking" aria-labelledby="booking-h">
           <div className="wrap">
             <div className="grid">
-              <div className="span-5 stack-6">
+              <div className="span-5 stack-5">
                 <h2 id="booking-h">{t.booking.h2}</h2>
                 <p className="t-lead">{t.booking.body}</p>
                 <ul className="facts">
@@ -147,42 +148,29 @@ export function Landing({ locale }: { locale: Locale }) {
                   {t.booking.link}
                 </a>
               </div>
-              <div className="frame frame--split span-6 start-7">
-                <div className="stage stage--fade-br">
-                  <div className="at-corner wide" style={corner}>
-                    <Shot src="/screens/split-booking.webp" alt={t.booking.alt} size={[1400, 875]} />
-                  </div>
-                </div>
+              <div className="span-7 start-6 split-shot">
+                <Shot src="/screens/split-booking.webp" alt={t.booking.alt} size={[1400, 875]} />
               </div>
             </div>
           </div>
         </section>
 
-        <section className="section statement" id="story" data-moment="word-highlight" aria-label={t.story.label}>
+        <section className="section" id="features" aria-labelledby="features-h">
           <div className="wrap">
-            <p className="t-label">{t.story.label}</p>
-            <p className="mo-wh__text">
-              {t.story.before} <strong>{t.story.strong}</strong> {t.story.after}
-            </p>
-          </div>
-        </section>
-
-        <section className="section g2" id="features" aria-labelledby="features-h">
-          <div className="wrap">
-            <div className="group">
-              <div className="section-head">
-                <h2 id="features-h">
-                  {t.features.h2} <span className="muted">{t.features.h2Muted}</span>
-                </h2>
-              </div>
-              <div className="grid">
-                {t.features.cards.slice(0, 2).map((card) => (
-                  <FeatureCard key={card.title} {...card} />
-                ))}
-              </div>
+            <div className="section-head">
+              <h2 id="features-h">
+                {t.features.h2} <span className="muted">{t.features.h2Muted}</span>
+              </h2>
             </div>
-            <div className="grid">
-              {t.features.cards.slice(2).map((card) => (
+            <div className="bento">
+              <FeatureCard wide {...t.features.cards[0]} />
+              <article className="bento__tile bento__story">
+                <p className="t-label">{t.story.label}</p>
+                <p>
+                  {t.story.before} <strong>{t.story.strong}</strong> {t.story.after}
+                </p>
+              </article>
+              {t.features.cards.slice(1).map((card) => (
                 <FeatureCard key={card.title} {...card} />
               ))}
             </div>
@@ -192,7 +180,7 @@ export function Landing({ locale }: { locale: Locale }) {
         <section className="section" id="privacy" aria-labelledby="privacy-h">
           <div className="wrap">
             <div className="grid">
-              <div className="span-5 stack-6">
+              <div className="span-5 stack-5">
                 <h2 id="privacy-h">{t.privacy.h2}</h2>
                 <p className="t-lead">{t.privacy.body}</p>
                 <ul className="facts">
@@ -204,12 +192,8 @@ export function Landing({ locale }: { locale: Locale }) {
                   {t.privacy.link}
                 </a>
               </div>
-              <div className="frame frame--split span-6 start-7">
-                <div className="stage stage--fade-br">
-                  <div className="at-corner wide" style={corner}>
-                    <Shot src="/screens/split-privacy.webp" alt={t.privacy.alt} size={[1400, 875]} />
-                  </div>
-                </div>
+              <div className="span-7 start-6 split-shot">
+                <Shot src="/screens/split-privacy.webp" alt={t.privacy.alt} size={[1400, 875]} />
               </div>
             </div>
           </div>
@@ -241,20 +225,10 @@ export function Landing({ locale }: { locale: Locale }) {
 
       <footer className="footer closing" id="contact" aria-labelledby="close-h">
         <div className="wrap">
-          <div className="closing__cta close--word">
-            <div className="section-head--split">
-              <div>
-                <h2 id="close-h">{t.close.h2}</h2>
-                <p className="t-lead">{t.close.lead}</p>
-              </div>
-              <a className="btn btn--primary" href={DOWNLOADS.mac}>
-                {t.download.mac}
-                <Arrow />
-              </a>
-            </div>
-            <p className="close__word" aria-hidden="true">
-              Zdrofit Auto
-            </p>
+          <div className="closing__cta close-simple">
+            <h2 id="close-h">{t.close.h2}</h2>
+            <p className="t-lead">{t.close.lead}</p>
+            <Downloads labels={t.download} />
           </div>
           <div className="closing__links">
             <div className="grid">
@@ -346,19 +320,25 @@ export function Landing({ locale }: { locale: Locale }) {
   );
 }
 
-const rise = { '--fit-max': '520px', '--ax': 'max(24px, 50% - 260px)', '--ay': '40px', '--ay-sm': '24px' } as CSSProperties;
-
-function FeatureCard({ title, body, image, alt }: { title: string; body: string; image: string; alt: string }) {
+function FeatureCard({
+  title,
+  body,
+  image,
+  alt,
+  wide,
+}: {
+  title: string;
+  body: string;
+  image: string;
+  alt: string;
+  wide?: boolean;
+}) {
   return (
-    <article className="card card--row card--open span-6">
+    <article className={`bento__tile${wide ? ' bento__tile--wide' : ''}`}>
       <h3>{title}</h3>
       <p>{body}</p>
-      <div className="panel">
-        <div className="stage stage--fade-b">
-          <div className="at-rise fit" style={rise}>
-            <Shot src={image} alt={alt} size={[1200, 750]} />
-          </div>
-        </div>
+      <div className="bento__shot">
+        <Shot src={image} alt={alt} size={[1200, 750]} />
       </div>
     </article>
   );

@@ -13,6 +13,8 @@ export const DOWNLOADS = {
   linux: `${CDN}/zdrofit-linux-v${VERSION}.tar.gz`,
 };
 
+export type Platform = keyof typeof DOWNLOADS;
+
 type Card = { title: string; body: string; image: string; alt: string };
 type Faq = { q: string; a: string };
 

@@ -1,46 +1,127 @@
-use chrono::{DateTime, TimeZone, Utc};
+use chrono::{DateTime, NaiveDate, TimeDelta, TimeZone, Utc};
 use chrono_tz::Europe::Warsaw;
 use iced::widget::{
-    Column, button, center, checkbox, column, container, row, rule, scrollable, space, text,
-    text_input,
+    Column, button, center, checkbox, column, container, progress_bar, row, rule, scrollable,
+    space, stack, text, text_input,
 };
 use iced::{Alignment, Color, Element, Length, Padding};
 use zdrofit_core::booking::BookingOutcome;
-use zdrofit_core::schedule::{Availability, ClassEntry, format_countdown};
+use zdrofit_core::schedule::{self, Availability, ClassEntry, format_countdown};
 use zdrofit_core::session::{SessionState, session_state, state_from_expiry};
+use zdrofit_core::types::{Club, MyActivity};
 
-use crate::theme::{self, ACCENT, DANGER, INTER_BOLD, INTER_SEMIBOLD, MUTED, TEXT, WARNING};
-use crate::{
-    App, BookingPhase, BookingView, ClassesView, ClubsView, LoginForm, Message, Screen, Tone,
-    VERSION, icons,
+use crate::icons::{self, Icon};
+use crate::theme::{
+    self, ACCENT, BORDER, DANGER, FAINT, INFO, INTER_BOLD, INTER_SEMIBOLD, MUTED, TEXT, VIOLET,
+    WARNING,
 };
+use crate::{App, Job, JobPhase, LoginForm, Message, Page, Screen, Tone, VERSION};
 
-fn local<Tz: TimeZone>(at: &DateTime<Tz>) -> DateTime<chrono_tz::Tz> {
+const SIDEBAR_WIDTH: f32 = 248.0;
+
+pub fn relative_day(at: DateTime<Utc>, now: DateTime<Utc>) -> String {
+    let at = local(&at);
+    let day = match (at.date_naive() - local(&now).date_naive()).num_days() {
+        0 => "today".to_string(),
+        1 => "tomorrow".to_string(),
+        _ => at.format("on %A").to_string(),
+    };
+    format!("{day} at {}", at.format("%H:%M"))
+}
+
+pub fn local<Tz: TimeZone>(at: &DateTime<Tz>) -> DateTime<chrono_tz::Tz> {
     at.with_timezone(&Warsaw)
 }
 
 fn tone_color(tone: Tone) -> Color {
     match tone {
-        Tone::Info => MUTED,
+        Tone::Info => INFO,
+        Tone::Success => ACCENT,
         Tone::Warning => WARNING,
         Tone::Error => DANGER,
-        Tone::Success => ACCENT,
     }
 }
 
-fn pill<'a>(label: impl Into<String>, tone: Color) -> Element<'a, Message> {
-    container(text(label.into()).size(12).font(INTER_SEMIBOLD))
-        .padding(Padding::from([4, 10]))
-        .style(theme::pill(tone))
-        .into()
+fn tone_icon(tone: Tone) -> Icon {
+    match tone {
+        Tone::Success => Icon::CheckCircle,
+        Tone::Info => Icon::Bolt,
+        Tone::Warning | Tone::Error => Icon::Alert,
+    }
 }
 
 fn muted<'a>(value: impl Into<String>) -> text::Text<'a> {
     text(value.into()).size(13).color(MUTED)
 }
 
-fn title<'a>(value: impl Into<String>) -> text::Text<'a> {
-    text(value.into()).size(24).font(INTER_BOLD)
+fn heading<'a>(value: impl Into<String>) -> text::Text<'a> {
+    text(value.into()).size(26).font(INTER_BOLD)
+}
+
+fn section_label<'a>(value: impl Into<String>, count: usize) -> Element<'a, Message> {
+    row![
+        text(value.into().to_uppercase())
+            .size(12)
+            .font(INTER_SEMIBOLD)
+            .color(MUTED),
+        container(text(count.to_string()).size(11).font(INTER_SEMIBOLD))
+            .padding(Padding::from([1, 7]))
+            .style(theme::chip(MUTED)),
+    ]
+    .spacing(8)
+    .align_y(Alignment::Center)
+    .into()
+}
+
+fn chip<'a>(label: impl Into<String>, tone: Color, glyph: Option<Icon>) -> Element<'a, Message> {
+    let mut content = row![].spacing(5).align_y(Alignment::Center);
+    if let Some(glyph) = glyph {
+        content = content.push(icons::icon(glyph, 13.0, tone));
+    }
+    container(content.push(text(label.into()).size(12).font(INTER_SEMIBOLD)))
+        .padding(Padding::from([4, 10]))
+        .style(theme::chip(tone))
+        .into()
+}
+
+fn icon_label<'a>(glyph: Icon, label: impl Into<String>, color: Color) -> Element<'a, Message> {
+    row![
+        icons::icon(glyph, 15.0, color),
+        text(label.into()).size(13).font(INTER_SEMIBOLD)
+    ]
+    .spacing(7)
+    .align_y(Alignment::Center)
+    .into()
+}
+
+fn initials(name: &str) -> String {
+    name.split_whitespace()
+        .filter_map(|w| w.chars().next())
+        .take(2)
+        .collect::<String>()
+        .to_uppercase()
+}
+
+fn avatar<'a>(name: &str, size: f32) -> Element<'a, Message> {
+    container(text(initials(name)).size(size * 0.38).font(INTER_BOLD))
+        .center_x(size)
+        .center_y(size)
+        .style(theme::avatar(ACCENT))
+        .into()
+}
+
+fn brand<'a>() -> Element<'a, Message> {
+    row![
+        icons::logo(30.0),
+        column![
+            text("Zdrofit Auto").size(16).font(INTER_BOLD),
+            text("Class booking").size(11).color(FAINT)
+        ]
+        .spacing(0)
+    ]
+    .spacing(10)
+    .align_y(Alignment::Center)
+    .into()
 }
 
 fn search_box<'a>(
@@ -50,436 +131,401 @@ fn search_box<'a>(
 ) -> Element<'a, Message> {
     container(
         row![
-            icons::search(),
+            icons::icon(Icon::Search, 16.0, MUTED),
             text_input(placeholder, value)
                 .on_input(on_input)
                 .padding(Padding::from([10, 4]))
                 .size(14)
-                .style(|t, s| {
-                    let base = theme::input(t, s);
-                    text_input::Style {
-                        background: iced::Background::Color(Color::TRANSPARENT),
-                        border: iced::Border::default(),
-                        ..base
-                    }
-                }),
+                .style(theme::bare_input),
         ]
-        .spacing(6)
+        .spacing(8)
         .align_y(Alignment::Center),
     )
     .padding(Padding::from([0, 12]))
-    .style(|t| container::Style {
-        background: Some(iced::Background::Color(theme::SURFACE)),
-        ..theme::card(t)
-    })
+    .style(theme::search_frame(false))
     .into()
 }
 
-pub fn root(app: &App) -> Element<'_, Message> {
-    let mut page = Column::new()
-        .spacing(16)
-        .padding(24)
-        .width(Length::Fill)
-        .height(Length::Fill);
-
-    if let Some(update) = &app.update_available {
-        page = page.push(
-            container(
-                row![
-                    text(format!(
-                        "Version {} is available.",
-                        update.version.trim_start_matches('v')
-                    ))
-                    .size(14),
-                    space::horizontal(),
-                    button(text("Download").size(13))
-                        .style(theme::primary)
-                        .padding(Padding::from([6, 12]))
-                        .on_press(Message::OpenUrl(update.url.clone())),
-                ]
-                .align_y(Alignment::Center),
-            )
-            .padding(Padding::from([8, 14]))
-            .style(theme::banner(ACCENT)),
+fn empty_state<'a>(
+    glyph: Icon,
+    title: &str,
+    hint: &str,
+    action: Option<(&str, Message)>,
+) -> Element<'a, Message> {
+    let mut body = column![
+        container(icons::icon(glyph, 26.0, MUTED))
+            .center_x(56)
+            .center_y(56)
+            .style(theme::avatar(MUTED)),
+        text(title.to_string()).size(16).font(INTER_SEMIBOLD),
+        muted(hint.to_string()).align_x(Alignment::Center),
+    ]
+    .spacing(10)
+    .align_x(Alignment::Center)
+    .max_width(360);
+    if let Some((label, message)) = action {
+        body = body.push(space::vertical().height(4)).push(
+            button(text(label.to_string()).size(14).font(INTER_SEMIBOLD))
+                .style(theme::primary)
+                .padding(Padding::from([9, 16]))
+                .on_press(message),
         );
     }
+    container(body)
+        .center_x(Length::Fill)
+        .padding(Padding::from([48, 0]))
+        .into()
+}
 
-    if let Some(notice) = &app.notice {
-        page = page.push(
-            container(
-                row![
-                    text(notice.text.clone()).size(14),
-                    space::horizontal(),
-                    button(text("Dismiss").size(13))
-                        .style(theme::ghost)
-                        .on_press(Message::DismissNotice),
-                ]
-                .align_y(Alignment::Center)
-                .spacing(12),
-            )
-            .padding(Padding::from([8, 14]))
-            .style(theme::banner(match notice.tone {
-                Tone::Info => MUTED,
-                other => tone_color(other),
-            })),
-        );
-    }
+fn scroll<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    scrollable(container(content).padding(Padding {
+        right: 16.0,
+        ..Padding::ZERO
+    }))
+    .height(Length::Fill)
+    .into()
+}
 
-    let content: Element<'_, Message> = match &app.screen {
-        Screen::Loading(label) => center(muted(label.clone()).size(15)).into(),
-        Screen::Accounts => accounts(app),
-        Screen::Login(form) => login(app, form),
-        Screen::Clubs(view) => column![header(app), clubs(app, view)].spacing(20).into(),
-        Screen::Classes(view) => column![header(app), classes(app, view)].spacing(20).into(),
-        Screen::Booking(view) => column![header(app), booking(app, view)].spacing(20).into(),
-    };
-
-    container(page.push(content))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(|_| container::Style {
-            background: Some(iced::Background::Color(theme::BG)),
-            text_color: Some(TEXT),
-            ..container::Style::default()
+fn divider<'a>() -> Element<'a, Message> {
+    rule::horizontal(1)
+        .style(|t| rule::Style {
+            color: BORDER,
+            ..rule::default(t)
         })
         .into()
 }
 
-fn brand<'a>() -> Element<'a, Message> {
-    row![
-        icons::logo(28.0),
-        text("zdrofit auto").size(18).font(INTER_BOLD)
-    ]
-    .spacing(8)
-    .align_y(Alignment::Center)
-    .into()
-}
-
-fn header(app: &App) -> Element<'_, Message> {
-    let session = session_state(app.client.token().as_deref(), app.now);
-    let session_pill = match session {
-        SessionState::Active { expires_at } => pill(
-            format!(
-                "Session active until {}",
-                local(&expires_at).format("%d %b %H:%M")
-            ),
-            ACCENT,
-        ),
-        SessionState::ExpiringSoon { expires_at } => pill(
-            format!(
-                "Session expires in {}, renews before booking",
-                format_countdown(expires_at - app.now)
-            ),
-            WARNING,
-        ),
-        SessionState::Expired | SessionState::Missing if app.client.has_credentials() => {
-            pill("Session expired, will log in again", WARNING)
-        }
-        SessionState::Expired | SessionState::Missing => pill("Session expired", DANGER),
+pub fn root(app: &App) -> Element<'_, Message> {
+    let base: Element<'_, Message> = match &app.screen {
+        Screen::Loading(label) => center(
+            column![icons::logo(52.0), muted(label.clone()).size(14)]
+                .spacing(18)
+                .align_x(Alignment::Center),
+        )
+        .into(),
+        Screen::Accounts => accounts(app),
+        Screen::Login(form) => login(app, form),
+        Screen::Main => row![sidebar(app), main_content(app)].into(),
     };
-    let name = app
-        .current
-        .as_ref()
-        .map(|a| a.name.clone())
-        .unwrap_or_default();
-    row![
-        brand(),
-        space::horizontal(),
-        session_pill,
-        row![icons::user(MUTED), text(name).size(14)]
-            .spacing(6)
-            .align_y(Alignment::Center),
-        button(text("Switch account").size(13))
-            .style(theme::secondary)
-            .padding(Padding::from([6, 12]))
-            .on_press(Message::ShowAccounts),
-    ]
-    .spacing(14)
-    .align_y(Alignment::Center)
-    .into()
-}
 
-fn accounts(app: &App) -> Element<'_, Message> {
-    let mut list = Column::new().spacing(10);
-    for account in &app.accounts {
-        let (label, tone) = match state_from_expiry(account.session_expires_at, app.now) {
-            SessionState::Active { .. } => ("Signed in", ACCENT),
-            SessionState::ExpiringSoon { .. } => ("Session expiring", WARNING),
-            _ => ("Will log in again", MUTED),
-        };
-        list = list.push(
-            container(
+    let base = container(base)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(theme::page);
+
+    match &app.toast {
+        Some(toast) => {
+            let tone = tone_color(toast.tone);
+            let card = container(
                 row![
-                    icons::user(ACCENT),
-                    column![
-                        text(account.name.clone()).size(15).font(INTER_SEMIBOLD),
-                        muted(account.email.clone())
-                    ]
-                    .spacing(2),
-                    space::horizontal(),
-                    pill(label, tone),
-                    button(text("Remove").size(13))
-                        .style(theme::danger_ghost)
-                        .padding(Padding::from([6, 10]))
-                        .on_press(Message::RemoveAccount(account.email.clone())),
-                    button(text("Continue").size(14).font(INTER_SEMIBOLD))
-                        .style(theme::primary)
-                        .padding(Padding::from([8, 16]))
-                        .on_press(Message::ContinueAs(account.email.clone())),
+                    icons::icon(tone_icon(toast.tone), 18.0, tone),
+                    text(toast.text.clone()).size(13).width(Length::Fill),
+                    button(icons::icon(Icon::Close, 14.0, MUTED))
+                        .style(theme::ghost)
+                        .padding(6)
+                        .on_press(Message::DismissToast),
                 ]
                 .spacing(12)
                 .align_y(Alignment::Center),
             )
-            .padding(16)
-            .style(theme::card),
-        );
-    }
-
-    let body = column![
-        brand(),
-        space::vertical().height(12),
-        title("Choose an account"),
-        muted("Sessions are checked and renewed automatically. Passwords are stored in the system keychain."),
-        space::vertical().height(8),
-        list,
-        button(text("Add another account").size(14)).style(theme::secondary).padding(Padding::from([10, 16])).on_press(Message::AddAccount),
-        space::vertical().height(Length::Fill),
-        muted(format!("v{VERSION} · Please use responsibly. Do not abuse.")).size(12),
-    ]
-    .spacing(10)
-    .max_width(640);
-
-    center(body).into()
-}
-
-fn login<'a>(app: &'a App, form: &'a LoginForm) -> Element<'a, Message> {
-    let submit = button(
-        container(
-            text(if form.busy { "Logging in…" } else { "Log in" })
-                .size(15)
-                .font(INTER_SEMIBOLD),
-        )
-        .center_x(Length::Fill),
-    )
-    .width(Length::Fill)
-    .padding(Padding::from([11, 16]))
-    .style(theme::primary)
-    .on_press_maybe((!form.busy).then_some(Message::SubmitLogin));
-
-    let mut card = column![
-        title("Log in to Zdrofit"),
-        muted("Use the same email and password as on zdrofit.pl."),
-        space::vertical().height(6),
-        text("Email").size(13).color(MUTED),
-        text_input("you@example.com", &form.email)
-            .on_input(Message::EmailChanged)
-            .on_submit(Message::SubmitLogin)
-            .padding(11)
-            .size(15)
-            .style(theme::input),
-        text("Password").size(13).color(MUTED),
-        text_input("Password", &form.password)
-            .secure(true)
-            .on_input(Message::PasswordChanged)
-            .on_submit(Message::SubmitLogin)
-            .padding(11)
-            .size(15)
-            .style(theme::input),
-        checkbox(form.remember)
-            .label("Remember this account on this computer")
-            .on_toggle(Message::RememberToggled)
-            .size(16)
-            .text_size(14),
-    ]
-    .spacing(8);
-
-    if let Some(error) = &form.error {
-        card = card.push(text(error.clone()).size(14).color(DANGER));
-    }
-    card = card.push(space::vertical().height(4)).push(submit);
-    if !app.accounts.is_empty() {
-        card = card.push(
-            container(
-                button(text("Back to saved accounts").size(13))
-                    .style(theme::ghost)
-                    .on_press(Message::ShowAccounts),
-            )
-            .center_x(Length::Fill),
-        );
-    }
-
-    center(
-        column![
-            container(brand()).center_x(Length::Fill),
-            container(card).padding(28).style(theme::card),
-            container(muted(format!("v{VERSION}")).size(12)).center_x(Length::Fill),
-        ]
-        .spacing(18)
-        .max_width(420),
-    )
-    .into()
-}
-
-fn clubs<'a>(app: &'a App, view: &'a ClubsView) -> Element<'a, Message> {
-    let favorites = app
-        .current
-        .as_ref()
-        .map(|a| a.favorite_club_ids.as_slice())
-        .unwrap_or_default();
-    let query = view.query.to_lowercase();
-    let mut clubs: Vec<_> = app
-        .clubs
-        .iter()
-        .filter(|c| query.is_empty() || c.full_name.to_lowercase().contains(&query))
-        .collect();
-    clubs.sort_by_key(|c| !favorites.contains(&c.id));
-
-    let mut list = Column::new().spacing(6);
-    for club in clubs {
-        let favorite = favorites.contains(&club.id);
-        let city = club
-            .city
-            .as_ref()
-            .map(|c| c.name.clone())
-            .unwrap_or_default();
-        let address = club.address.clone().unwrap_or_default();
-        list = list.push(
-            row![
-                button(icons::star(
-                    favorite,
-                    if favorite { WARNING } else { MUTED }
-                ))
-                .style(theme::ghost)
-                .padding(10)
-                .on_press(Message::ToggleFavorite(club.id)),
-                button(
-                    row![
-                        text(club.full_name.clone()).size(15),
-                        space::horizontal(),
-                        muted(
-                            [address, city]
-                                .into_iter()
-                                .filter(|s| !s.is_empty())
-                                .collect::<Vec<_>>()
-                                .join(", ")
-                        ),
-                    ]
-                    .align_y(Alignment::Center),
-                )
-                .width(Length::Fill)
-                .padding(Padding::from([12, 14]))
-                .style(theme::row_button(false))
-                .on_press(Message::SelectClub(club.id)),
+            .padding(Padding {
+                top: 12.0,
+                bottom: 12.0,
+                left: 16.0,
+                right: 8.0,
+            })
+            .max_width(420)
+            .style(theme::toast(tone));
+            stack![
+                base,
+                container(card)
+                    .align_right(Length::Fill)
+                    .align_bottom(Length::Fill)
+                    .padding(24)
             ]
-            .spacing(4)
-            .align_y(Alignment::Center),
+            .into()
+        }
+        None => base.into(),
+    }
+}
+
+fn sidebar(app: &App) -> Element<'_, Message> {
+    let active_jobs = app.jobs.iter().filter(|j| j.is_active()).count();
+    let nav =
+        |glyph: Icon, label: &str, page: Page, badge: Option<usize>| -> Element<'_, Message> {
+            let selected =
+                app.page == page || matches!((app.page, page), (Page::Job(_), Page::Bookings));
+            let color = if selected { ACCENT } else { MUTED };
+            let mut content = row![
+                icons::icon(glyph, 18.0, color),
+                text(label.to_string()).size(14).font(INTER_SEMIBOLD),
+                space::horizontal()
+            ]
+            .spacing(12)
+            .align_y(Alignment::Center);
+            if let Some(count) = badge.filter(|c| *c > 0) {
+                content = content.push(
+                    container(text(count.to_string()).size(11).font(INTER_BOLD))
+                        .padding(Padding::from([1, 7]))
+                        .style(theme::chip(if active_jobs > 0 { VIOLET } else { ACCENT })),
+                );
+            }
+            button(content)
+                .width(Length::Fill)
+                .padding(Padding::from([10, 12]))
+                .style(theme::nav_item(selected))
+                .on_press(Message::Navigate(page))
+                .into()
+        };
+
+    let mut items = column![
+        container(brand()).padding(Padding {
+            top: 4.0,
+            bottom: 20.0,
+            left: 6.0,
+            right: 0.0
+        }),
+        nav(Icon::Calendar, "Schedule", Page::Schedule, None),
+        nav(Icon::Pin, "Clubs", Page::Clubs, None),
+        nav(
+            Icon::Ticket,
+            "My bookings",
+            Page::Bookings,
+            Some(app.upcoming.len() + active_jobs)
+        ),
+        space::vertical(),
+    ]
+    .spacing(4);
+
+    if let Some(update) = &app.update_available {
+        items = items.push(
+            container(
+                column![
+                    icon_label(
+                        Icon::Bolt,
+                        format!("Version {} is out", update.version.trim_start_matches('v')),
+                        ACCENT
+                    ),
+                    button(
+                        container(text("Download").size(13).font(INTER_SEMIBOLD))
+                            .center_x(Length::Fill)
+                    )
+                    .width(Length::Fill)
+                    .style(theme::primary)
+                    .padding(Padding::from([7, 12]))
+                    .on_press(Message::OpenUrl(update.url.clone())),
+                ]
+                .spacing(10),
+            )
+            .padding(12)
+            .style(theme::banner(ACCENT)),
+        );
+        items = items.push(space::vertical().height(8));
+    }
+
+    if let Some(account) = &app.current {
+        let (status, tone) = match session_state(app.client.token().as_deref(), app.now) {
+            SessionState::Active { expires_at } => (
+                format!("Session until {}", local(&expires_at).format("%d %b %H:%M")),
+                ACCENT,
+            ),
+            SessionState::ExpiringSoon { .. } => {
+                ("Session renews before booking".to_string(), WARNING)
+            }
+            _ if app.client.has_credentials() => {
+                ("Will log in again when needed".to_string(), WARNING)
+            }
+            _ => ("Session expired".to_string(), DANGER),
+        };
+        items = items.push(
+            container(
+                column![
+                    row![
+                        avatar(&account.name, 36.0),
+                        column![
+                            text(account.name.clone()).size(14).font(INTER_SEMIBOLD),
+                            row![
+                                container(space::horizontal().width(6))
+                                    .height(6)
+                                    .style(theme::avatar(tone)),
+                                text(status).size(11).color(MUTED),
+                            ]
+                            .spacing(6)
+                            .align_y(Alignment::Center),
+                        ]
+                        .spacing(3),
+                    ]
+                    .spacing(10)
+                    .align_y(Alignment::Center),
+                    button(icon_label(Icon::Swap, "Switch account", MUTED))
+                        .width(Length::Fill)
+                        .style(theme::ghost)
+                        .padding(Padding::from([7, 8]))
+                        .on_press(Message::ShowAccounts),
+                ]
+                .spacing(10),
+            )
+            .padding(12)
+            .style(theme::panel),
         );
     }
 
-    let body: Element<'_, Message> = if view.loading {
-        center(muted("Loading clubs…")).into()
-    } else if app.clubs.is_empty() {
-        center(muted("No clubs available.")).into()
-    } else {
-        scrollable(list.padding(Padding {
-            right: 14.0,
-            ..Padding::ZERO
-        }))
+    items = items.push(
+        container(text(format!("v{VERSION}")).size(11).color(FAINT))
+            .center_x(Length::Fill)
+            .padding(Padding {
+                top: 8.0,
+                ..Padding::ZERO
+            }),
+    );
+
+    container(items)
+        .width(SIDEBAR_WIDTH)
         .height(Length::Fill)
+        .padding(16)
+        .style(theme::sidebar)
         .into()
+}
+
+fn main_content(app: &App) -> Element<'_, Message> {
+    let page = match app.page {
+        Page::Schedule => match &app.club {
+            Some(club) => schedule_page(app, club),
+            None => clubs_page(app),
+        },
+        Page::Clubs => clubs_page(app),
+        Page::Bookings => bookings_page(app),
+        Page::Job(id) => match app.jobs.iter().find(|j| j.id == id) {
+            Some(job) => job_page(app, job),
+            None => bookings_page(app),
+        },
     };
-
-    column![
-        row![
-            title("Select a club"),
-            space::horizontal(),
-            muted("Star a club to keep it on top")
-        ]
-        .align_y(Alignment::Center),
-        search_box("Search clubs", &view.query, Message::ClubQuery),
-        body,
-    ]
-    .spacing(14)
-    .into()
+    container(page)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(Padding {
+            top: 28.0,
+            bottom: 0.0,
+            left: 32.0,
+            right: 16.0,
+        })
+        .into()
 }
 
-fn availability_badge<'a>(
-    availability: Availability,
-    entry: &ClassEntry,
-    now: DateTime<Utc>,
+fn page_header<'a>(
+    title: impl Into<String>,
+    subtitle: impl Into<String>,
+    actions: Vec<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    match availability {
-        Availability::Bookable => pill("Open", ACCENT),
-        Availability::Waitlist => pill("Waitlist", WARNING),
-        Availability::Full => pill("Full", MUTED),
-        Availability::OpensLater { opens_at } => pill(
-            format!(
-                "Opens in {}",
-                format_countdown(opens_at.with_timezone(&Utc) - now)
-            ),
-            theme::TEXT,
-        ),
-        Availability::Unavailable => pill(
-            entry
-                .item
-                .status_reason
-                .clone()
-                .unwrap_or_else(|| entry.item.status.clone()),
-            MUTED,
-        ),
-    }
-}
-
-fn classes<'a>(app: &'a App, view: &'a ClassesView) -> Element<'a, Message> {
-    let toolbar = row![
-        button(
-            row![icons::back(), text("Clubs").size(13)]
-                .spacing(4)
-                .align_y(Alignment::Center)
-        )
-        .style(theme::ghost)
-        .padding(Padding::from([6, 10]))
-        .on_press(Message::ShowClubs),
-        title(view.club.full_name.clone()).size(22),
-        space::horizontal(),
-        button(
-            row![icons::refresh(), text("Refresh").size(13)]
-                .spacing(6)
-                .align_y(Alignment::Center)
-        )
-        .style(theme::secondary)
-        .padding(Padding::from([6, 12]))
-        .on_press_maybe((!view.loading).then_some(Message::RefreshClasses)),
+    let mut header = row![
+        column![heading(title), muted(subtitle).size(14)].spacing(4),
+        space::horizontal()
     ]
     .spacing(10)
     .align_y(Alignment::Center);
+    for action in actions {
+        header = header.push(action);
+    }
+    container(header)
+        .padding(Padding {
+            right: 16.0,
+            ..Padding::ZERO
+        })
+        .into()
+}
 
-    let mut days: Vec<_> = view.classes.iter().map(ClassEntry::date).collect();
+fn toolbar_button<'a>(glyph: Icon, label: &str, message: Option<Message>) -> Element<'a, Message> {
+    button(icon_label(glyph, label.to_string(), TEXT))
+        .style(theme::secondary)
+        .padding(Padding::from([8, 14]))
+        .on_press_maybe(message)
+        .into()
+}
+
+fn club_location(club: &Club) -> String {
+    [
+        club.address.clone().unwrap_or_default(),
+        club.city
+            .as_ref()
+            .map(|c| c.name.clone())
+            .unwrap_or_default(),
+    ]
+    .into_iter()
+    .filter(|s| !s.is_empty())
+    .collect::<Vec<_>>()
+    .join(", ")
+}
+
+fn day_label(day: NaiveDate, today: NaiveDate) -> String {
+    match (day - today).num_days() {
+        0 => "Today".into(),
+        1 => "Tomorrow".into(),
+        _ => day.format("%A").to_string(),
+    }
+}
+
+fn schedule_page<'a>(app: &'a App, club: &'a Club) -> Element<'a, Message> {
+    let header = page_header(
+        club.full_name.clone(),
+        club_location(club),
+        vec![
+            toolbar_button(
+                Icon::Swap,
+                "Change club",
+                Some(Message::Navigate(Page::Clubs)),
+            ),
+            toolbar_button(
+                Icon::Refresh,
+                if app.classes_loading {
+                    "Refreshing…"
+                } else {
+                    "Refresh"
+                },
+                (!app.classes_loading).then_some(Message::RefreshClasses),
+            ),
+        ],
+    );
+
+    let today = local(&app.now).date_naive();
+    let mut days: Vec<NaiveDate> = app.classes.iter().map(ClassEntry::date).collect();
     days.dedup();
     let tabs = days.into_iter().fold(row![].spacing(8), |tabs, day| {
-        let selected = view.day == Some(day);
+        let selected = app.day == Some(day);
+        let count = app.classes.iter().filter(|c| c.date() == day).count();
         tabs.push(
             button(
                 column![
-                    text(day.format("%a").to_string()).size(12),
+                    text(day_label(day, today)).size(12).color(if selected {
+                        ACCENT
+                    } else {
+                        MUTED
+                    }),
                     text(day.format("%d %b").to_string())
-                        .size(15)
-                        .font(INTER_SEMIBOLD),
+                        .size(16)
+                        .font(INTER_BOLD),
+                    text(format!(
+                        "{count} {}",
+                        if count == 1 { "class" } else { "classes" }
+                    ))
+                    .size(11)
+                    .color(FAINT),
                 ]
-                .align_x(Alignment::Center)
-                .spacing(2),
+                .spacing(2)
+                .width(Length::Fill)
+                .align_x(Alignment::Center),
             )
-            .padding(Padding::from([8, 16]))
-            .style(theme::row_button(selected))
+            .width(112)
+            .padding(Padding::from([10, 8]))
+            .style(theme::tab(selected))
             .on_press(Message::SelectDay(day)),
         )
     });
 
-    let query = view.query.to_lowercase();
-    let visible: Vec<&ClassEntry> = view
+    let query = app.class_query.to_lowercase();
+    let visible: Vec<&ClassEntry> = app
         .classes
         .iter()
-        .filter(|c| Some(c.date()) == view.day)
+        .filter(|c| Some(c.date()) == app.day)
         .filter(|c| {
             query.is_empty()
                 || c.item.name.to_lowercase().contains(&query)
@@ -492,242 +538,1015 @@ fn classes<'a>(app: &'a App, view: &'a ClassesView) -> Element<'a, Message> {
         })
         .collect();
 
-    let mut list = Column::new().spacing(8);
-    for entry in &visible {
-        let availability = entry.availability(app.now);
-        let action: Element<'_, Message> = match availability {
-            Availability::Bookable => {
-                button(text("Book").size(14).font(INTER_SEMIBOLD)).style(theme::primary)
-            }
-            Availability::Waitlist => {
-                button(text("Join waitlist").size(14).font(INTER_SEMIBOLD)).style(theme::primary)
-            }
-            Availability::OpensLater { .. } => {
-                button(text("Auto-book").size(14).font(INTER_SEMIBOLD)).style(theme::secondary)
-            }
-            _ => button(text("Book").size(14)).style(theme::secondary),
-        }
-        .padding(Padding::from([8, 14]))
-        .width(124)
-        .on_press_maybe(
-            availability
-                .can_schedule()
-                .then_some(Message::Book(entry.item.id)),
+    let body: Element<'_, Message> = if app.classes_loading && app.classes.is_empty() {
+        empty_state(
+            Icon::Clock,
+            "Loading classes…",
+            "Fetching the next 7 days from Zdrofit.",
+            None,
         )
-        .into();
-        let spots = format!(
-            "{}/{} spots",
-            entry.item.booking_indicator.available.max(0),
-            entry.item.booking_indicator.limit
-        );
-        list = list.push(
-            container(
-                row![
-                    text(local(&entry.starts_at).format("%H:%M").to_string())
-                        .size(18)
-                        .font(INTER_BOLD)
-                        .width(64),
-                    column![
-                        text(entry.item.name.clone()).size(15).font(INTER_SEMIBOLD),
-                        muted(entry.item.trainer.clone().unwrap_or_default()),
-                    ]
-                    .spacing(2)
-                    .width(Length::Fill),
-                    muted(spots).width(90),
-                    container(availability_badge(availability, entry, app.now))
-                        .width(170)
-                        .align_right(170),
-                    action,
-                ]
-                .spacing(14)
-                .align_y(Alignment::Center),
-            )
-            .padding(Padding::from([12, 16]))
-            .style(theme::card),
-        );
-    }
-
-    let body: Element<'_, Message> = if view.loading && view.classes.is_empty() {
-        center(muted("Loading classes…")).into()
-    } else if view.classes.is_empty() {
-        center(muted("No upcoming classes in this club.")).into()
+    } else if app.classes.is_empty() {
+        empty_state(
+            Icon::Calendar,
+            "No upcoming classes",
+            "This club has nothing on the schedule for the next 7 days.",
+            Some(("Pick another club", Message::Navigate(Page::Clubs))),
+        )
     } else if visible.is_empty() {
-        center(muted("No classes match your search on this day.")).into()
+        empty_state(
+            Icon::Search,
+            "Nothing matches",
+            "No class or trainer on this day matches your search.",
+            None,
+        )
     } else {
-        scrollable(list.padding(Padding {
-            right: 14.0,
-            ..Padding::ZERO
-        }))
-        .height(Length::Fill)
-        .into()
+        scroll(
+            visible
+                .into_iter()
+                .fold(Column::new().spacing(8), |list, entry| {
+                    list.push(class_row(app, entry))
+                }),
+        )
     };
 
     column![
-        toolbar,
-        scrollable(tabs).direction(scrollable::Direction::Horizontal(
+        header,
+        scrollable(container(tabs).padding(Padding {
+            bottom: 10.0,
+            ..Padding::ZERO
+        }))
+        .direction(scrollable::Direction::Horizontal(
             scrollable::Scrollbar::new().width(4).scroller_width(4)
         )),
-        search_box(
+        container(search_box(
             "Search by class or trainer",
-            &view.query,
+            &app.class_query,
             Message::ClassQuery
-        ),
+        ))
+        .padding(Padding {
+            right: 16.0,
+            ..Padding::ZERO
+        }),
         body,
     ]
-    .spacing(14)
+    .spacing(16)
     .into()
 }
 
-fn booking<'a>(app: &'a App, view: &'a BookingView) -> Element<'a, Message> {
-    let starts = local(&view.class.starts_at);
-    let summary = column![
-        text(view.class.item.name.clone()).size(26).font(INTER_BOLD),
-        muted(format!(
-            "{} · {}{}",
-            starts.format("%A %d %B, %H:%M"),
-            view.club.full_name,
-            view.class
-                .item
-                .trainer
-                .as_ref()
-                .map(|t| format!(" · {t}"))
-                .unwrap_or_default()
-        ))
-        .size(14),
-    ]
-    .spacing(4);
+struct Status {
+    label: String,
+    tone: Color,
+    glyph: Option<Icon>,
+    dimmed: bool,
+}
 
-    let status: Element<'_, Message> = match (view.phase, &view.outcome) {
-        (BookingPhase::Waiting, _) => {
-            let opens_at = view.opens_at.unwrap_or(app.now);
+fn class_status(
+    app: &App,
+    entry: &ClassEntry,
+    availability: Availability,
+    job: Option<&Job>,
+) -> Status {
+    let status = |label: String, tone: Color, glyph: Option<Icon>| Status {
+        label,
+        tone,
+        glyph,
+        dimmed: false,
+    };
+    if let Some(job) = job {
+        return match (job.phase, job.opens_at) {
+            (JobPhase::Waiting, Some(opens_at)) => status(
+                format!("Auto-book in {}", format_countdown(opens_at - app.now)),
+                VIOLET,
+                Some(Icon::Clock),
+            ),
+            _ => status("Booking now…".into(), VIOLET, Some(Icon::Bolt)),
+        };
+    }
+    match availability {
+        Availability::Booked => status("You're booked".into(), INFO, Some(Icon::Check)),
+        Availability::Bookable => status("Open".into(), ACCENT, None),
+        Availability::Waitlist => status("Waitlist".into(), WARNING, None),
+        Availability::Full => status("Full".into(), DANGER, None),
+        Availability::OpensLater { opens_at } => status(
+            format!(
+                "Opens in {}",
+                format_countdown(opens_at.with_timezone(&Utc) - app.now)
+            ),
+            MUTED,
+            Some(Icon::Clock),
+        ),
+        Availability::Unavailable => Status {
+            label: entry
+                .item
+                .status_reason
+                .clone()
+                .unwrap_or_else(|| entry.item.status.clone()),
+            tone: FAINT,
+            glyph: None,
+            dimmed: true,
+        },
+    }
+}
+
+fn capacity<'a>(entry: &ClassEntry, dimmed: bool) -> Element<'a, Message> {
+    let limit = entry.item.booking_indicator.limit;
+    if limit <= 0 {
+        return space::horizontal().width(120).into();
+    }
+    let left = entry.item.booking_indicator.available.clamp(0, limit);
+    let ratio = left as f32 / limit as f32;
+    let tone = match () {
+        _ if dimmed => FAINT,
+        _ if left == 0 => DANGER,
+        _ if ratio <= 0.25 => WARNING,
+        _ => ACCENT,
+    };
+    column![
+        text(if left == 0 {
+            format!("Full · {limit} spots")
+        } else {
+            format!("{left} of {limit} left")
+        })
+        .size(12)
+        .color(if dimmed { FAINT } else { MUTED }),
+        progress_bar(0.0..=limit as f32, (limit - left) as f32)
+            .length(120)
+            .girth(4)
+            .style(theme::capacity(tone)),
+    ]
+    .spacing(6)
+    .width(120)
+    .into()
+}
+
+fn zone_name(zone: &str) -> String {
+    let lower = zone.to_lowercase();
+    let mut chars = lower.chars();
+    chars
+        .next()
+        .map(|c| c.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
+fn format_minutes(duration: TimeDelta) -> String {
+    let minutes = duration.num_minutes();
+    match (minutes / 60, minutes % 60) {
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{h} h"),
+        (h, m) => format!("{h} h {m} min"),
+    }
+}
+
+fn class_row<'a>(app: &'a App, entry: &'a ClassEntry) -> Element<'a, Message> {
+    let job = app.job_for_class(entry.item.id);
+    let availability = app.availability(entry);
+    let status = class_status(app, entry, availability, job);
+    let primary_text = if status.dimmed { FAINT } else { TEXT };
+
+    let meta = [
+        entry.item.trainer.clone(),
+        entry.zone.as_deref().map(zone_name),
+        entry.duration().map(format_minutes),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|s| !s.is_empty())
+    .collect::<Vec<_>>()
+    .join("  ·  ");
+
+    let action: Element<'_, Message> = match (job, availability) {
+        (Some(job), _) => {
+            button(container(text("Cancel").size(13).font(INTER_SEMIBOLD)).center_x(Length::Fill))
+                .style(theme::danger_ghost)
+                .on_press(Message::CancelJob(job.id))
+                .into()
+        }
+        (None, Availability::Bookable) => {
+            button(container(text("Book").size(13).font(INTER_SEMIBOLD)).center_x(Length::Fill))
+                .style(theme::primary)
+                .on_press(Message::Book(entry.item.id))
+                .into()
+        }
+        (None, Availability::Waitlist) => button(
+            container(text("Join waitlist").size(13).font(INTER_SEMIBOLD)).center_x(Length::Fill),
+        )
+        .style(theme::outline(WARNING))
+        .on_press(Message::Book(entry.item.id))
+        .into(),
+        (None, Availability::OpensLater { .. }) => button(
+            container(
+                row![
+                    icons::icon(Icon::Clock, 14.0, color_on_violet()),
+                    text("Schedule").size(13).font(INTER_SEMIBOLD)
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            )
+            .center_x(Length::Fill),
+        )
+        .style(theme::schedule)
+        .on_press(Message::Book(entry.item.id))
+        .into(),
+        _ => space::horizontal().into(),
+    };
+    let action = container(action).width(132).center_y(Length::Shrink);
+
+    let ends = entry
+        .ends_at()
+        .map(|e| local(&e).format("%H:%M").to_string())
+        .unwrap_or_default();
+    let card_style: Box<dyn Fn(&iced::Theme) -> container::Style> =
+        match (job.is_some(), availability) {
+            (true, _) => Box::new(theme::card_tinted(VIOLET)),
+            (false, Availability::Booked) => Box::new(theme::card_tinted(INFO)),
+            _ => Box::new(theme::card),
+        };
+
+    container(
+        row![
+            container(space::vertical().height(44))
+                .width(4)
+                .style(theme::accent_bar(status.tone)),
             column![
-                muted("Registration opens in"),
-                text(format_countdown(opens_at - app.now)).size(56).font(INTER_BOLD),
-                muted(format!("{} (48 h before the class)", local(&opens_at).format("%A %d %B at %H:%M:%S"))),
-                space::vertical().height(6),
-                text("Keep this window open and the computer awake. The session is renewed a minute before registration opens.")
-                    .size(13)
-                    .color(WARNING),
+                text(local(&entry.starts_at).format("%H:%M").to_string())
+                    .size(18)
+                    .font(INTER_BOLD)
+                    .color(primary_text),
+                text(ends).size(12).color(FAINT),
+            ]
+            .spacing(2)
+            .width(56),
+            column![
+                text(entry.item.name.clone())
+                    .size(15)
+                    .font(INTER_SEMIBOLD)
+                    .color(primary_text),
+                text(meta)
+                    .size(12)
+                    .color(if status.dimmed { FAINT } else { MUTED }),
             ]
             .spacing(4)
+            .width(Length::Fill),
+            capacity(entry, status.dimmed),
+            container(chip(status.label, status.tone, status.glyph)).align_right(180),
+            action,
+        ]
+        .spacing(16)
+        .align_y(Alignment::Center),
+    )
+    .padding(Padding {
+        top: 12.0,
+        bottom: 12.0,
+        left: 12.0,
+        right: 16.0,
+    })
+    .style(move |t| card_style(t))
+    .into()
+}
+
+fn color_on_violet() -> Color {
+    iced::color!(0x14092e)
+}
+
+fn clubs_page(app: &App) -> Element<'_, Message> {
+    let favorites = app
+        .current
+        .as_ref()
+        .map(|a| a.favorite_club_ids.as_slice())
+        .unwrap_or_default();
+    let query = app.club_query.to_lowercase();
+    let matches = |club: &&Club| {
+        query.is_empty()
+            || club.full_name.to_lowercase().contains(&query)
+            || club
+                .city
+                .as_ref()
+                .is_some_and(|c| c.name.to_lowercase().contains(&query))
+    };
+    let favorite_clubs: Vec<&Club> = app
+        .clubs
+        .iter()
+        .filter(|c| favorites.contains(&c.id))
+        .filter(matches)
+        .collect();
+    let other_clubs: Vec<&Club> = app
+        .clubs
+        .iter()
+        .filter(|c| !favorites.contains(&c.id))
+        .filter(matches)
+        .collect();
+    let selected = app.club.as_ref().map(|c| c.id);
+
+    let club_row = |club: &Club| -> Element<'_, Message> {
+        let favorite = favorites.contains(&club.id);
+        let mut content = row![
+            container(icons::icon(
+                Icon::Pin,
+                16.0,
+                if selected == Some(club.id) {
+                    ACCENT
+                } else {
+                    MUTED
+                }
+            ))
+            .center_x(36)
+            .center_y(36)
+            .style(theme::avatar(if selected == Some(club.id) {
+                ACCENT
+            } else {
+                MUTED
+            })),
+            column![
+                text(club.full_name.clone()).size(14).font(INTER_SEMIBOLD),
+                muted(club.address.clone().unwrap_or_default()).size(12),
+            ]
+            .spacing(3)
+            .width(Length::Fill),
+        ]
+        .spacing(14)
+        .align_y(Alignment::Center);
+        if let Some(city) = &club.city {
+            content = content.push(chip(city.name.clone(), MUTED, None));
+        }
+        row![
+            button(content)
+                .width(Length::Fill)
+                .padding(Padding::from([10, 14]))
+                .style(theme::list_row(selected == Some(club.id)))
+                .on_press(Message::SelectClub(club.id)),
+            button(icons::icon(
+                if favorite {
+                    Icon::Star
+                } else {
+                    Icon::StarOutline
+                },
+                18.0,
+                if favorite { WARNING } else { FAINT },
+            ))
+            .style(theme::ghost)
+            .padding(12)
+            .on_press(Message::ToggleFavorite(club.id)),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center)
+        .into()
+    };
+
+    let body: Element<'_, Message> = if app.clubs_loading && app.clubs.is_empty() {
+        empty_state(
+            Icon::Clock,
+            "Loading clubs…",
+            "Fetching the list of Zdrofit clubs.",
+            None,
+        )
+    } else if favorite_clubs.is_empty() && other_clubs.is_empty() {
+        empty_state(
+            Icon::Search,
+            "No clubs found",
+            "Try a club name, street or city.",
+            None,
+        )
+    } else {
+        let mut list = Column::new().spacing(8);
+        if !favorite_clubs.is_empty() {
+            list = list.push(section_label("Favourites", favorite_clubs.len()));
+            for club in favorite_clubs {
+                list = list.push(club_row(club));
+            }
+            list = list.push(space::vertical().height(12));
+        }
+        if !other_clubs.is_empty() {
+            list = list.push(section_label("All clubs", other_clubs.len()));
+            for club in other_clubs {
+                list = list.push(club_row(club));
+            }
+        }
+        scroll(list)
+    };
+
+    column![
+        page_header(
+            "Clubs",
+            "Pick a club to see its schedule. Star the ones you go to, they open first.",
+            vec![]
+        ),
+        container(search_box(
+            "Search by name, street or city",
+            &app.club_query,
+            Message::ClubQuery
+        ))
+        .padding(Padding {
+            right: 16.0,
+            ..Padding::ZERO
+        }),
+        body,
+    ]
+    .spacing(18)
+    .into()
+}
+
+fn job_status(job: &Job, now: DateTime<Utc>) -> (String, Color) {
+    match (job.phase, &job.outcome) {
+        (JobPhase::Waiting, _) => match job.opens_at {
+            Some(opens_at) => (
+                format!("Booking starts in {}", format_countdown(opens_at - now)),
+                VIOLET,
+            ),
+            None => ("Waiting…".into(), VIOLET),
+        },
+        (JobPhase::Booking, _) => ("Booking…".into(), VIOLET),
+        (JobPhase::RapidFire, _) => (
+            format!("Registration open · attempt {}", job.attempts.max(1)),
+            WARNING,
+        ),
+        (JobPhase::Done, Some(BookingOutcome::Booked { attempts, .. })) => {
+            (format!("Booked on attempt {attempts}"), ACCENT)
+        }
+        (JobPhase::Done, Some(BookingOutcome::AlreadyBooked)) => {
+            ("You were already booked".into(), INFO)
+        }
+        (JobPhase::Done, Some(BookingOutcome::TimedOut { attempts, .. })) => {
+            (format!("Gave up after {attempts} attempts"), DANGER)
+        }
+        (JobPhase::Done, Some(BookingOutcome::Failed(error))) => (error.clone(), DANGER),
+        (JobPhase::Done, None) => ("Stopped".into(), MUTED),
+    }
+}
+
+fn job_card<'a>(app: &'a App, job: &'a Job) -> Element<'a, Message> {
+    let (status, tone) = job_status(job, app.now);
+    let mut actions = row![
+        button(text("Details").size(13).font(INTER_SEMIBOLD))
+            .style(theme::secondary)
+            .padding(Padding::from([7, 12]))
+            .on_press(Message::Navigate(Page::Job(job.id)))
+    ]
+    .spacing(6);
+    actions = if job.is_active() {
+        actions.push(
+            button(text("Cancel").size(13).font(INTER_SEMIBOLD))
+                .style(theme::danger_ghost)
+                .padding(Padding::from([7, 12]))
+                .on_press(Message::CancelJob(job.id)),
+        )
+    } else {
+        actions.push(
+            button(icons::icon(Icon::Close, 14.0, MUTED))
+                .style(theme::ghost)
+                .padding(9)
+                .on_press(Message::DismissJob(job.id)),
+        )
+    };
+    let starts = local(&job.class.starts_at);
+    container(
+        row![
+            date_block(starts.date_naive(), tone),
+            column![
+                text(job.class.item.name.clone())
+                    .size(15)
+                    .font(INTER_SEMIBOLD),
+                muted(format!(
+                    "{} · {}",
+                    starts.format("%H:%M"),
+                    job.club.full_name
+                ))
+                .size(12),
+                row![
+                    icons::icon(
+                        if job.is_active() {
+                            Icon::Clock
+                        } else {
+                            tone_glyph(tone)
+                        },
+                        13.0,
+                        tone
+                    ),
+                    text(status).size(12).font(INTER_SEMIBOLD).color(tone)
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            ]
+            .spacing(4)
+            .width(Length::Fill),
+            actions,
+        ]
+        .spacing(16)
+        .align_y(Alignment::Center),
+    )
+    .padding(14)
+    .style(theme::card_tinted(tone))
+    .into()
+}
+
+fn tone_glyph(tone: Color) -> Icon {
+    if tone == ACCENT || tone == INFO {
+        Icon::CheckCircle
+    } else {
+        Icon::Alert
+    }
+}
+
+fn date_block<'a>(day: NaiveDate, tone: Color) -> Element<'a, Message> {
+    container(
+        column![
+            text(day.format("%a").to_string().to_uppercase())
+                .size(10)
+                .font(INTER_SEMIBOLD)
+                .color(tone),
+            text(day.format("%d").to_string()).size(20).font(INTER_BOLD),
+            text(day.format("%b").to_string()).size(11).color(MUTED),
+        ]
+        .spacing(0)
+        .align_x(Alignment::Center),
+    )
+    .center_x(60)
+    .padding(Padding::from([8, 0]))
+    .style(theme::date_block(tone))
+    .into()
+}
+
+fn upcoming_card<'a>(activity: &'a MyActivity) -> Element<'a, Message> {
+    let starts = schedule::parse_start_time(&activity.start_time);
+    let ends = activity
+        .end_time
+        .as_deref()
+        .and_then(schedule::parse_start_time);
+    let tone = if activity.is_stand_by { WARNING } else { INFO };
+    let time = match (starts, ends) {
+        (Some(s), Some(e)) => format!("{}–{}", s.format("%H:%M"), e.format("%H:%M")),
+        (Some(s), None) => s.format("%H:%M").to_string(),
+        _ => activity.start_time.clone(),
+    };
+    let meta = [
+        Some(time),
+        activity.club.clone(),
+        activity.zone.as_deref().map(zone_name),
+        activity.trainer_display_name.clone(),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|s| !s.is_empty())
+    .collect::<Vec<_>>()
+    .join("  ·  ");
+    let badge = if activity.is_stand_by {
+        chip(
+            match activity.stand_by_queue_number {
+                Some(n) => format!("Waitlist #{n}"),
+                None => "Waitlist".into(),
+            },
+            WARNING,
+            Some(Icon::Clock),
+        )
+    } else {
+        chip("Booked", INFO, Some(Icon::Check))
+    };
+    let block: Element<'_, Message> = match starts {
+        Some(s) => date_block(s.date_naive(), tone),
+        None => space::horizontal().width(60).into(),
+    };
+    container(
+        row![
+            block,
+            column![
+                text(activity.name.clone()).size(15).font(INTER_SEMIBOLD),
+                muted(meta).size(12)
+            ]
+            .spacing(4)
+            .width(Length::Fill),
+            badge,
+        ]
+        .spacing(16)
+        .align_y(Alignment::Center),
+    )
+    .padding(14)
+    .style(theme::card)
+    .into()
+}
+
+fn bookings_page(app: &App) -> Element<'_, Message> {
+    let header = page_header(
+        "My bookings",
+        "Classes you are booked on and bookings this app is running for you.",
+        vec![toolbar_button(
+            Icon::Refresh,
+            if app.upcoming_loading {
+                "Refreshing…"
+            } else {
+                "Refresh"
+            },
+            (!app.upcoming_loading).then_some(Message::RefreshUpcoming),
+        )],
+    );
+
+    let mut list = Column::new().spacing(8);
+    if !app.jobs.is_empty() {
+        list = list.push(section_label("Scheduled by this app", app.jobs.len()));
+        let mut jobs: Vec<&Job> = app.jobs.iter().collect();
+        jobs.sort_by_key(|j| (!j.is_active(), j.opens_at, j.class.starts_at));
+        for job in jobs {
+            list = list.push(job_card(app, job));
+        }
+        list = list.push(
+            row![
+                icons::icon(Icon::Alert, 13.0, FAINT),
+                text("Scheduled bookings run only while this window is open and the computer is awake.")
+                    .size(12)
+                    .color(FAINT)
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        );
+        list = list.push(space::vertical().height(16));
+    }
+
+    list = list.push(section_label("Upcoming classes", app.upcoming.len()));
+    if app.upcoming.is_empty() {
+        list = list.push(if app.upcoming_loading {
+            empty_state(Icon::Clock, "Loading your bookings…", "Asking Zdrofit for your calendar.", None)
+        } else {
+            empty_state(
+                Icon::Ticket,
+                "No upcoming classes",
+                "Book a class now, or schedule one and the app books it the moment registration opens.",
+                Some(("Browse schedule", Message::Navigate(Page::Schedule))),
+            )
+        });
+    } else {
+        for activity in &app.upcoming {
+            list = list.push(upcoming_card(activity));
+        }
+    }
+
+    column![header, scroll(list)].spacing(22).into()
+}
+
+fn job_page<'a>(app: &'a App, job: &'a Job) -> Element<'a, Message> {
+    let starts = local(&job.class.starts_at);
+    let back = button(
+        row![
+            icons::icon(Icon::Back, 14.0, MUTED),
+            text("My bookings").size(13)
+        ]
+        .spacing(4)
+        .align_y(Alignment::Center),
+    )
+    .style(theme::ghost)
+    .padding(Padding::from([6, 10]))
+    .on_press(Message::Navigate(Page::Bookings));
+
+    let summary = column![
+        text(job.class.item.name.clone()).size(26).font(INTER_BOLD),
+        muted(
+            [
+                Some(starts.format("%A %d %B, %H:%M").to_string()),
+                Some(job.club.full_name.clone()),
+                job.class.item.trainer.clone(),
+                Some(format!("as {}", job.account)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join("  ·  ")
+        )
+        .size(14),
+    ]
+    .spacing(6);
+
+    let status: Element<'_, Message> = match (job.phase, &job.outcome) {
+        (JobPhase::Waiting, _) => {
+            let opens_at = job.opens_at.unwrap_or(app.now);
+            column![
+                muted("Registration opens in"),
+                text(format_countdown(opens_at - app.now)).size(56).font(INTER_BOLD).color(VIOLET),
+                muted(format!("{} · 48 h before the class", local(&opens_at).format("%A %d %B at %H:%M:%S"))),
+                space::vertical().height(6),
+                row![
+                    icons::icon(Icon::Alert, 15.0, WARNING),
+                    text("Keep this window open and the computer awake. The session is renewed a minute before registration opens.")
+                        .size(13)
+                        .color(WARNING),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+            ]
+            .spacing(4)
+            .align_x(Alignment::Center)
             .into()
         }
-        (BookingPhase::Booking, _) => text("Booking…").size(40).font(INTER_BOLD).into(),
-        (BookingPhase::RapidFire, _) => column![
+        (JobPhase::Booking, _) => text("Booking…")
+            .size(40)
+            .font(INTER_BOLD)
+            .color(VIOLET)
+            .into(),
+        (JobPhase::RapidFire, _) => column![
             muted("Registration is open"),
-            text(format!("Attempt {}", view.attempts.max(1)))
+            text(format!("Attempt {}", job.attempts.max(1)))
                 .size(48)
                 .font(INTER_BOLD)
                 .color(WARNING),
         ]
         .spacing(4)
+        .align_x(Alignment::Center)
         .into(),
-        (BookingPhase::Done, Some(BookingOutcome::Booked { attempts, elapsed })) => row![
-            icons::check(56.0),
-            column![
-                text("Booked!").size(44).font(INTER_BOLD).color(ACCENT),
-                muted(format!(
-                    "{} as {} · {} attempt{} in {:.1} s",
-                    starts.format("%a %d %b %H:%M"),
-                    app.current
-                        .as_ref()
-                        .map(|a| a.name.as_str())
-                        .unwrap_or_default(),
-                    attempts,
-                    if *attempts == 1 { "" } else { "s" },
-                    elapsed.as_secs_f32()
-                )),
-            ]
-            .spacing(4),
+        (JobPhase::Done, Some(BookingOutcome::Booked { attempts, elapsed })) => column![
+            icons::icon(Icon::CheckCircle, 56.0, ACCENT),
+            text("Booked!").size(40).font(INTER_BOLD).color(ACCENT),
+            muted(format!(
+                "{} attempt{} in {:.1} s",
+                attempts,
+                if *attempts == 1 { "" } else { "s" },
+                elapsed.as_secs_f32()
+            )),
         ]
-        .spacing(16)
-        .align_y(Alignment::Center)
+        .spacing(6)
+        .align_x(Alignment::Center)
         .into(),
-        (BookingPhase::Done, Some(BookingOutcome::AlreadyBooked)) => {
-            text("You are already booked on this class.")
-                .size(28)
+        (JobPhase::Done, Some(BookingOutcome::AlreadyBooked)) => column![
+            icons::icon(Icon::CheckCircle, 48.0, INFO),
+            text("You were already booked on this class")
+                .size(24)
                 .font(INTER_BOLD)
-                .color(WARNING)
-                .into()
-        }
-        (BookingPhase::Done, Some(BookingOutcome::TimedOut { attempts, errors })) => {
+                .color(INFO),
+        ]
+        .spacing(8)
+        .align_x(Alignment::Center)
+        .into(),
+        (JobPhase::Done, Some(BookingOutcome::TimedOut { attempts, errors })) => {
             let mut summary = column![
+                icons::icon(Icon::Alert, 48.0, DANGER),
                 text(format!("No luck after {attempts} attempts"))
-                    .size(28)
+                    .size(24)
                     .font(INTER_BOLD)
                     .color(DANGER)
             ]
-            .spacing(4);
+            .spacing(6)
+            .align_x(Alignment::Center);
             for (error, count) in errors {
                 summary = summary.push(muted(format!("{count}× {error}")));
             }
             summary.into()
         }
-        (BookingPhase::Done, Some(BookingOutcome::Failed(error))) => column![
+        (JobPhase::Done, Some(BookingOutcome::Failed(error))) => column![
+            icons::icon(Icon::Alert, 48.0, DANGER),
             text("Booking failed")
-                .size(28)
+                .size(24)
                 .font(INTER_BOLD)
                 .color(DANGER),
             text(error.clone()).size(14),
         ]
-        .spacing(4)
+        .spacing(6)
+        .align_x(Alignment::Center)
         .into(),
-        (BookingPhase::Done, None) => space::horizontal().into(),
+        (JobPhase::Done, None) => space::horizontal().into(),
     };
 
-    let actions: Element<'_, Message> = if view.phase == BookingPhase::Done {
-        button(text("Back to classes").size(14).font(INTER_SEMIBOLD))
-            .style(theme::primary)
-            .padding(Padding::from([10, 18]))
-            .on_press(Message::BackToClasses)
-            .into()
-    } else {
-        button(text("Cancel").size(14))
+    let action: Element<'_, Message> = if job.is_active() {
+        button(text("Cancel this booking").size(14).font(INTER_SEMIBOLD))
             .style(theme::danger_ghost)
             .padding(Padding::from([10, 18]))
-            .on_press(Message::CancelBooking)
+            .on_press(Message::CancelJob(job.id))
             .into()
+    } else {
+        row![
+            button(text("Back to schedule").size(14).font(INTER_SEMIBOLD))
+                .style(theme::primary)
+                .padding(Padding::from([10, 18]))
+                .on_press(Message::Navigate(Page::Schedule)),
+            button(text("Remove from list").size(14))
+                .style(theme::ghost)
+                .padding(Padding::from([10, 18]))
+                .on_press(Message::DismissJob(job.id)),
+        ]
+        .spacing(8)
+        .into()
     };
 
-    let log = view
+    let log = job
         .log
         .iter()
         .rev()
-        .fold(Column::new().spacing(6), |log, line| {
+        .fold(Column::new().spacing(8), |log, line| {
             log.push(
                 row![
                     text(local(&line.at).format("%H:%M:%S").to_string())
                         .size(12)
-                        .color(MUTED)
+                        .color(FAINT)
                         .width(64),
                     text(line.text.clone()).size(13).color(match line.tone {
                         Tone::Info => TEXT,
                         other => tone_color(other),
                     }),
                 ]
-                .spacing(8),
+                .spacing(10),
             )
         });
 
-    column![
+    let content = column![
+        back,
         container(
             column![
                 summary,
-                rule::horizontal(1).style(|t| rule::Style {
-                    color: theme::BORDER,
-                    ..rule::default(t)
-                }),
-                status,
-                actions
+                divider(),
+                container(status)
+                    .center_x(Length::Fill)
+                    .padding(Padding::from([16, 0])),
+                container(action).center_x(Length::Fill),
             ]
             .spacing(20)
         )
         .padding(28)
         .width(Length::Fill)
         .style(theme::card),
-        text("Activity").size(13).font(INTER_SEMIBOLD).color(MUTED),
-        scrollable(log).height(Length::Fill),
+        text("ACTIVITY").size(12).font(INTER_SEMIBOLD).color(MUTED),
+        container(log)
+            .padding(16)
+            .width(Length::Fill)
+            .style(theme::panel),
     ]
-    .spacing(12)
+    .spacing(14);
+
+    scroll(content)
+}
+
+fn accounts(app: &App) -> Element<'_, Message> {
+    let list = app
+        .accounts
+        .iter()
+        .fold(Column::new().spacing(10), |list, account| {
+            let (label, tone) = match state_from_expiry(account.session_expires_at, app.now) {
+                SessionState::Active { .. } => ("Signed in", ACCENT),
+                SessionState::ExpiringSoon { .. } => ("Session expiring", WARNING),
+                _ => ("Will log in again", MUTED),
+            };
+            let favorites = account.favorite_club_ids.len();
+            list.push(
+                container(
+                    row![
+                        avatar(&account.name, 44.0),
+                        column![
+                            text(account.name.clone()).size(15).font(INTER_SEMIBOLD),
+                            muted(if favorites > 0 {
+                                format!(
+                                    "{} · {favorites} favourite club{}",
+                                    account.email,
+                                    if favorites == 1 { "" } else { "s" }
+                                )
+                            } else {
+                                account.email.clone()
+                            })
+                            .size(12),
+                        ]
+                        .spacing(3)
+                        .width(Length::Fill),
+                        chip(label, tone, None),
+                        button(text("Remove").size(13))
+                            .style(theme::danger_ghost)
+                            .padding(Padding::from([7, 10]))
+                            .on_press(Message::RemoveAccount(account.email.clone())),
+                        button(text("Continue").size(14).font(INTER_SEMIBOLD))
+                            .style(theme::primary)
+                            .padding(Padding::from([9, 18]))
+                            .on_press(Message::ContinueAs(account.email.clone())),
+                    ]
+                    .spacing(14)
+                    .align_y(Alignment::Center),
+                )
+                .padding(16)
+                .style(theme::card),
+            )
+        });
+
+    center(
+        column![
+            icons::logo(56.0),
+            column![
+                text("Welcome back").size(30).font(INTER_BOLD),
+                muted("Choose an account. Sessions are checked and renewed automatically.")
+                    .size(14),
+            ]
+            .spacing(6)
+            .align_x(Alignment::Center),
+            space::vertical().height(4),
+            list,
+            button(icon_label(Icon::Plus, "Add another account", TEXT))
+                .style(theme::secondary)
+                .padding(Padding::from([10, 16]))
+                .on_press(Message::AddAccount),
+            space::vertical().height(8),
+            text(format!(
+                "v{VERSION} · Passwords stay in the system keychain"
+            ))
+            .size(12)
+            .color(FAINT),
+        ]
+        .spacing(14)
+        .align_x(Alignment::Center)
+        .max_width(640),
+    )
+    .padding(24)
     .into()
+}
+
+fn login<'a>(app: &'a App, form: &'a LoginForm) -> Element<'a, Message> {
+    let field = |label: &str| {
+        text(label.to_string())
+            .size(12)
+            .font(INTER_SEMIBOLD)
+            .color(MUTED)
+    };
+    let submit = button(
+        container(
+            text(if form.busy { "Logging in…" } else { "Log in" })
+                .size(15)
+                .font(INTER_SEMIBOLD),
+        )
+        .center_x(Length::Fill),
+    )
+    .width(Length::Fill)
+    .padding(Padding::from([12, 16]))
+    .style(theme::primary)
+    .on_press_maybe((!form.busy).then_some(Message::SubmitLogin));
+
+    let mut card = column![
+        column![
+            field("EMAIL"),
+            text_input("you@example.com", &form.email)
+                .on_input(Message::EmailChanged)
+                .on_submit(Message::SubmitLogin)
+                .padding(12)
+                .size(15)
+                .style(theme::input)
+        ]
+        .spacing(6),
+        column![
+            field("PASSWORD"),
+            text_input("Password", &form.password)
+                .secure(true)
+                .on_input(Message::PasswordChanged)
+                .on_submit(Message::SubmitLogin)
+                .padding(12)
+                .size(15)
+                .style(theme::input)
+        ]
+        .spacing(6),
+        checkbox(form.remember)
+            .label("Remember this account on this computer")
+            .on_toggle(Message::RememberToggled)
+            .size(16)
+            .text_size(13),
+    ]
+    .spacing(16);
+
+    if let Some(error) = &form.error {
+        card = card.push(
+            container(
+                row![
+                    icons::icon(Icon::Alert, 16.0, DANGER),
+                    text(error.clone()).size(13)
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+            )
+            .padding(Padding::from([10, 12]))
+            .width(Length::Fill)
+            .style(theme::banner(DANGER)),
+        );
+    }
+    card = card.push(submit);
+
+    let mut page = column![
+        icons::logo(56.0),
+        column![
+            text("Log in to Zdrofit").size(28).font(INTER_BOLD),
+            muted("Use the same email and password as on zdrofit.pl.").size(14),
+        ]
+        .spacing(6)
+        .align_x(Alignment::Center),
+        container(card)
+            .padding(28)
+            .width(Length::Fill)
+            .style(theme::card),
+    ]
+    .spacing(20)
+    .align_x(Alignment::Center)
+    .max_width(420);
+
+    if !app.accounts.is_empty() {
+        page = page.push(
+            button(
+                row![
+                    icons::icon(Icon::Back, 14.0, MUTED),
+                    text("Back to saved accounts").size(13)
+                ]
+                .spacing(4)
+                .align_y(Alignment::Center),
+            )
+            .style(theme::ghost)
+            .padding(Padding::from([6, 10]))
+            .on_press(Message::ShowAccounts),
+        );
+    }
+    page = page.push(text(format!("v{VERSION}")).size(12).color(FAINT));
+
+    center(page).padding(24).into()
 }

@@ -75,6 +75,17 @@ pub struct ClassItem {
     pub booking_indicator: BookingIndicator,
     #[serde(default)]
     pub trainer: Option<String>,
+    #[serde(default)]
+    pub duration: Option<String>,
+    #[serde(default)]
+    pub users: Option<Vec<ClassUser>>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
+pub struct ClassUser {
+    #[serde(default)]
+    pub is_current_user: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -86,6 +97,8 @@ pub struct ClassesPerHour {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct CalendarZone {
+    #[serde(default)]
+    pub zone_name: Option<String>,
     pub classes_per_hour: Vec<ClassesPerHour>,
 }
 
@@ -113,4 +126,39 @@ pub struct BookClassResponse {
     pub message: Option<String>,
     #[serde(default)]
     pub errors: Option<Vec<ApiErrorDetail>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct MyCalendarResponse {
+    pub future_items: MyCalendarPage,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct MyCalendarPage {
+    #[serde(default)]
+    pub items: Vec<MyActivity>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
+pub struct MyActivity {
+    pub id: i64,
+    #[serde(default, rename = "Type")]
+    pub kind: Option<String>,
+    pub name: String,
+    pub start_time: String,
+    #[serde(default)]
+    pub end_time: Option<String>,
+    #[serde(default)]
+    pub club: Option<String>,
+    #[serde(default)]
+    pub zone: Option<String>,
+    #[serde(default)]
+    pub trainer_display_name: Option<String>,
+    #[serde(default)]
+    pub is_stand_by: bool,
+    #[serde(default)]
+    pub stand_by_queue_number: Option<i64>,
 }

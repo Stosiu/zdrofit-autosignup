@@ -5,7 +5,10 @@ use reqwest::{RequestBuilder, Response, StatusCode};
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::types::{BookClassResponse, Club, LoginRequest, LoginResponse, WeeklyClassesResponse};
+use crate::types::{
+    BookClassResponse, Club, LoginRequest, LoginResponse, MyActivity, MyCalendarResponse,
+    WeeklyClassesResponse,
+};
 
 pub const BASE_URL: &str = "https://zdrofit.perfectgym.pl/ClientPortal2";
 const USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36";
@@ -198,6 +201,15 @@ impl ZdrofitClient {
             .send()
             .await?;
         Self::json(response).await
+    }
+
+    pub async fn my_upcoming(&self) -> Result<Vec<MyActivity>, ApiError> {
+        let request = self
+            .http
+            .get(self.url("MyCalendar/MyCalendar/GetCalendar?maxPage=1"));
+        let response: MyCalendarResponse =
+            Self::json(self.authorized(request).send().await?).await?;
+        Ok(response.future_items.items)
     }
 
     pub async fn weekly_classes(

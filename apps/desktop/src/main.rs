@@ -4,7 +4,9 @@ mod icons;
 mod theme;
 mod view;
 
-use chrono::{DateTime, NaiveDate, Utc};
+use std::collections::HashSet;
+
+use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use iced::futures::SinkExt;
 use iced::task::Handle;
 use iced::{Element, Size, Subscription, Task, Theme, time, window};
@@ -13,11 +15,12 @@ use zdrofit_core::booking::{self, BookingEvent, BookingOutcome, BookingPlan};
 use zdrofit_core::client::{ApiError, BASE_URL, Credentials, ZdrofitClient};
 use zdrofit_core::schedule::{self, Availability, ClassEntry};
 use zdrofit_core::session::{session_state, token_expiry};
-use zdrofit_core::types::Club;
+use zdrofit_core::types::{Club, MyActivity};
 use zdrofit_core::updater::{self, Update};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const SCHEDULE_DAYS: u8 = 7;
+const TOAST_DURATION: TimeDelta = TimeDelta::seconds(6);
 
 fn main() -> iced::Result {
     iced::application(App::boot, App::update, App::view)
@@ -29,8 +32,8 @@ fn main() -> iced::Result {
         .font(theme::FONT_BOLD)
         .default_font(theme::INTER)
         .window(window::Settings {
-            size: Size::new(980.0, 700.0),
-            min_size: Some(Size::new(760.0, 560.0)),
+            size: Size::new(1180.0, 760.0),
+            min_size: Some(Size::new(940.0, 620.0)),
             icon: window::icon::from_rgba(
                 include_bytes!("../assets/icon-128.rgba").to_vec(),
                 128,
@@ -49,9 +52,21 @@ pub struct App {
     accounts: Vec<Account>,
     current: Option<Account>,
     remembered: bool,
-    clubs: Vec<Club>,
     screen: Screen,
-    notice: Option<Notice>,
+    page: Page,
+    clubs: Vec<Club>,
+    clubs_loading: bool,
+    club_query: String,
+    club: Option<Club>,
+    classes: Vec<ClassEntry>,
+    classes_loading: bool,
+    day: Option<NaiveDate>,
+    class_query: String,
+    upcoming: Vec<MyActivity>,
+    upcoming_loading: bool,
+    jobs: Vec<Job>,
+    next_job_id: u64,
+    toast: Option<Toast>,
     update_available: Option<Update>,
     now: DateTime<Utc>,
 }
@@ -60,9 +75,15 @@ pub enum Screen {
     Loading(String),
     Accounts,
     Login(LoginForm),
-    Clubs(ClubsView),
-    Classes(ClassesView),
-    Booking(Box<BookingView>),
+    Main,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Page {
+    Schedule,
+    Clubs,
+    Bookings,
+    Job(u64),
 }
 
 #[derive(Default)]
@@ -74,33 +95,27 @@ pub struct LoginForm {
     pub error: Option<String>,
 }
 
-#[derive(Default)]
-pub struct ClubsView {
-    pub query: String,
-    pub loading: bool,
-}
-
-pub struct ClassesView {
-    pub club: Club,
-    pub classes: Vec<ClassEntry>,
-    pub loading: bool,
-    pub day: Option<NaiveDate>,
-    pub query: String,
-}
-
-pub struct BookingView {
+pub struct Job {
+    pub id: u64,
+    pub account: String,
     pub club: Club,
     pub class: ClassEntry,
     pub opens_at: Option<DateTime<Utc>>,
-    pub phase: BookingPhase,
+    pub phase: JobPhase,
     pub attempts: u32,
     pub log: Vec<LogLine>,
     pub outcome: Option<BookingOutcome>,
     handle: Option<Handle>,
 }
 
+impl Job {
+    pub fn is_active(&self) -> bool {
+        self.phase != JobPhase::Done
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BookingPhase {
+pub enum JobPhase {
     Booking,
     Waiting,
     RapidFire,
@@ -116,14 +131,16 @@ pub struct LogLine {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
     Info,
+    Success,
     Warning,
     Error,
-    Success,
 }
 
-pub struct Notice {
+pub struct Toast {
     pub text: String,
     pub tone: Tone,
+    pub at: DateTime<Utc>,
+    pub sticky: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -145,8 +162,9 @@ pub enum Message {
     Booted(Boot),
     UpdateChecked(Option<Update>),
     OpenUrl(String),
-    DismissNotice,
+    DismissToast,
     ContinueAs(String),
+    RestoreFailed(String, String),
     RemoveAccount(String),
     AccountRemoved(Result<Vec<Account>, String>),
     AddAccount,
@@ -156,21 +174,22 @@ pub enum Message {
     RememberToggled(bool),
     SubmitLogin,
     SignedIn(Result<SignedIn, String>),
-    RestoreFailed(String, String),
+    Navigate(Page),
     ClubsLoaded(Result<Vec<Club>, String>),
     ClubQuery(String),
     ToggleFavorite(i64),
     SelectClub(i64),
-    ShowClubs,
-    ClassesLoaded(Result<Vec<ClassEntry>, String>),
+    ClassesLoaded(i64, Result<Vec<ClassEntry>, String>),
     RefreshClasses,
     SelectDay(NaiveDate),
     ClassQuery(String),
+    UpcomingLoaded(Result<Vec<MyActivity>, String>),
+    RefreshUpcoming,
     Book(i64),
-    Booking(BookingEvent),
-    BookingFinished(BookingOutcome),
-    CancelBooking,
-    BackToClasses,
+    Booking(u64, BookingEvent),
+    BookingFinished(u64, BookingOutcome),
+    CancelJob(u64),
+    DismissJob(u64),
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
@@ -307,18 +326,31 @@ async fn sign_in(
     })
 }
 
-async fn load_classes(client: ZdrofitClient, club_id: i64) -> Result<Vec<ClassEntry>, String> {
-    let response = match client.weekly_classes(club_id, SCHEDULE_DAYS).await {
-        Err(ApiError::Unauthorized) if client.refresh_session().await.is_ok() => {
-            client.weekly_classes(club_id, SCHEDULE_DAYS).await
-        }
+async fn with_reauth<T, F, Fut>(client: ZdrofitClient, call: F) -> Result<T, String>
+where
+    F: Fn(ZdrofitClient) -> Fut,
+    Fut: Future<Output = Result<T, ApiError>>,
+{
+    match call(client.clone()).await {
+        Err(ApiError::Unauthorized) if client.refresh_session().await.is_ok() => call(client).await,
         other => other,
     }
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| e.to_string())
+}
+
+async fn load_classes(client: ZdrofitClient, club_id: i64) -> Result<Vec<ClassEntry>, String> {
+    let response = with_reauth(client, |c| async move {
+        c.weekly_classes(club_id, SCHEDULE_DAYS).await
+    })
+    .await?;
     Ok(schedule::upcoming_classes(response, Utc::now()))
 }
 
-fn booking_task(client: ZdrofitClient, plan: BookingPlan) -> Task<Message> {
+async fn load_upcoming(client: ZdrofitClient) -> Result<Vec<MyActivity>, String> {
+    with_reauth(client, |c| async move { c.my_upcoming().await }).await
+}
+
+fn booking_task(job_id: u64, client: ZdrofitClient, plan: BookingPlan) -> Task<Message> {
     Task::run(
         iced::stream::channel(64, async move |mut output| {
             let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
@@ -327,15 +359,15 @@ fn booking_task(client: ZdrofitClient, plan: BookingPlan) -> Task<Message> {
             let outcome = loop {
                 tokio::select! {
                     Some(event) = rx.recv() => {
-                        let _ = output.send(Message::Booking(event)).await;
+                        let _ = output.send(Message::Booking(job_id, event)).await;
                     }
                     outcome = &mut run => break outcome,
                 }
             };
             while let Ok(event) = rx.try_recv() {
-                let _ = output.send(Message::Booking(event)).await;
+                let _ = output.send(Message::Booking(job_id, event)).await;
             }
-            let _ = output.send(Message::BookingFinished(outcome)).await;
+            let _ = output.send(Message::BookingFinished(job_id, outcome)).await;
         }),
         |message| message,
     )
@@ -350,9 +382,21 @@ impl App {
             accounts: Vec::new(),
             current: None,
             remembered: false,
-            clubs: Vec::new(),
             screen: Screen::Loading("Loading saved accounts…".into()),
-            notice: None,
+            page: Page::Clubs,
+            clubs: Vec::new(),
+            clubs_loading: false,
+            club_query: String::new(),
+            club: None,
+            classes: Vec::new(),
+            classes_loading: false,
+            day: None,
+            class_query: String::new(),
+            upcoming: Vec::new(),
+            upcoming_loading: false,
+            jobs: Vec::new(),
+            next_job_id: 1,
+            toast: None,
             update_available: None,
             now: Utc::now(),
         };
@@ -365,7 +409,10 @@ impl App {
     }
 
     fn title(&self) -> String {
-        "Zdrofit Auto".into()
+        match &self.current {
+            Some(account) => format!("Zdrofit Auto · {}", account.name),
+            None => "Zdrofit Auto".into(),
+        }
     }
 
     fn theme(&self) -> Theme {
@@ -376,11 +423,40 @@ impl App {
         time::every(std::time::Duration::from_secs(1)).map(|_| Message::Tick)
     }
 
-    fn notify(&mut self, tone: Tone, text: impl Into<String>) {
-        self.notice = Some(Notice {
+    fn toast(&mut self, tone: Tone, text: impl Into<String>) {
+        self.toast = Some(Toast {
             text: text.into(),
             tone,
+            at: Utc::now(),
+            sticky: false,
         });
+    }
+
+    fn sticky_toast(&mut self, tone: Tone, text: impl Into<String>) {
+        self.toast = Some(Toast {
+            text: text.into(),
+            tone,
+            at: Utc::now(),
+            sticky: true,
+        });
+    }
+
+    pub fn booked_ids(&self) -> HashSet<i64> {
+        self.upcoming.iter().map(|a| a.id).collect()
+    }
+
+    pub fn job_for_class(&self, class_id: i64) -> Option<&Job> {
+        self.jobs
+            .iter()
+            .rev()
+            .find(|j| j.class.item.id == class_id && j.is_active())
+    }
+
+    pub fn availability(&self, entry: &ClassEntry) -> Availability {
+        if self.upcoming.iter().any(|a| a.id == entry.item.id) {
+            return Availability::Booked;
+        }
+        entry.availability(self.now)
     }
 
     fn show_login(&mut self, email: String, error: Option<String>) {
@@ -392,15 +468,21 @@ impl App {
         });
     }
 
-    fn open_clubs(&mut self) -> Task<Message> {
-        if !self.clubs.is_empty() {
-            self.screen = Screen::Clubs(ClubsView::default());
-            return Task::none();
-        }
-        self.screen = Screen::Clubs(ClubsView {
-            loading: true,
-            ..ClubsView::default()
-        });
+    fn reset_session(&mut self) {
+        self.client = ZdrofitClient::new(BASE_URL);
+        self.current = None;
+        self.clubs.clear();
+        self.club = None;
+        self.classes.clear();
+        self.day = None;
+        self.class_query.clear();
+        self.club_query.clear();
+        self.upcoming.clear();
+        self.page = Page::Clubs;
+    }
+
+    fn load_clubs(&mut self) -> Task<Message> {
+        self.clubs_loading = true;
         let client = self.client.clone();
         Task::perform(
             async move { client.clubs().await.map_err(|e| e.to_string()) },
@@ -408,19 +490,24 @@ impl App {
         )
     }
 
-    fn open_classes(&mut self, club: Club) -> Task<Message> {
+    fn refresh_upcoming(&mut self) -> Task<Message> {
+        self.upcoming_loading = true;
+        Task::perform(load_upcoming(self.client.clone()), Message::UpcomingLoaded)
+    }
+
+    fn open_club(&mut self, club: Club) -> Task<Message> {
         let club_id = club.id;
-        self.screen = Screen::Classes(ClassesView {
-            club,
-            classes: Vec::new(),
-            loading: true,
-            day: None,
-            query: String::new(),
-        });
-        Task::perform(
-            load_classes(self.client.clone(), club_id),
-            Message::ClassesLoaded,
-        )
+        if self.club.as_ref().map(|c| c.id) != Some(club_id) {
+            self.classes.clear();
+            self.day = None;
+            self.class_query.clear();
+        }
+        self.club = Some(club);
+        self.page = Page::Schedule;
+        self.classes_loading = true;
+        Task::perform(load_classes(self.client.clone(), club_id), move |r| {
+            Message::ClassesLoaded(club_id, r)
+        })
     }
 
     fn save_current_token(&mut self) -> Task<Message> {
@@ -451,20 +538,34 @@ impl App {
         .discard()
     }
 
+    fn job_mut(&mut self, id: u64) -> Option<&mut Job> {
+        self.jobs.iter_mut().find(|j| j.id == id)
+    }
+
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Tick => {
                 self.now = Utc::now();
+                if self
+                    .toast
+                    .as_ref()
+                    .is_some_and(|t| !t.sticky && self.now - t.at > TOAST_DURATION)
+                {
+                    self.toast = None;
+                }
                 Task::none()
             }
             Message::Booted(boot) => {
                 self.accounts = boot.accounts;
                 if let Some(error) = boot.error {
-                    self.notify(Tone::Warning, error);
+                    self.sticky_toast(Tone::Warning, error);
                 } else if boot.imported > 0 {
-                    self.notify(
+                    self.sticky_toast(
                         Tone::Info,
-                        format!("Imported {} account(s) from the old CLI. Passwords now live in the system keychain.", boot.imported),
+                        format!(
+                            "Imported {} account(s) from the old CLI. Passwords now live in the system keychain.",
+                            boot.imported
+                        ),
                     );
                 }
                 if self.accounts.is_empty() {
@@ -480,25 +581,23 @@ impl App {
             }
             Message::OpenUrl(url) => {
                 if let Err(err) = open::that_detached(&url) {
-                    self.notify(Tone::Error, format!("Could not open {url}: {err}"));
+                    self.toast(Tone::Error, format!("Could not open {url}: {err}"));
                 }
                 Task::none()
             }
-            Message::DismissNotice => {
-                self.notice = None;
+            Message::DismissToast => {
+                self.toast = None;
                 Task::none()
             }
             Message::ContinueAs(email) => {
                 let Some(account) = self.accounts.iter().find(|a| a.email == email).cloned() else {
                     return Task::none();
                 };
-                self.notice = None;
-                self.client = ZdrofitClient::new(BASE_URL);
-                self.clubs.clear();
+                self.toast = None;
+                self.reset_session();
                 self.screen = Screen::Loading(format!("Checking session for {}…", account.name));
-                let client = self.client.clone();
                 Task::perform(
-                    restore_session(client, account),
+                    restore_session(self.client.clone(), account),
                     move |result| match result {
                         Ok(signed_in) => Message::SignedIn(Ok(signed_in)),
                         Err(error) => Message::RestoreFailed(email.clone(), error),
@@ -526,7 +625,7 @@ impl App {
                             self.show_login(String::new(), None);
                         }
                     }
-                    Err(error) => self.notify(Tone::Error, error),
+                    Err(error) => self.toast(Tone::Error, error),
                 }
                 Task::none()
             }
@@ -535,16 +634,12 @@ impl App {
                 Task::none()
             }
             Message::ShowAccounts => {
-                self.current = None;
-                self.client = ZdrofitClient::new(BASE_URL);
-                self.screen = if self.accounts.is_empty() {
-                    Screen::Login(LoginForm {
-                        remember: true,
-                        ..LoginForm::default()
-                    })
+                self.reset_session();
+                if self.accounts.is_empty() {
+                    self.show_login(String::new(), None);
                 } else {
-                    Screen::Accounts
-                };
+                    self.screen = Screen::Accounts;
+                }
                 Task::none()
             }
             Message::EmailChanged(value) => {
@@ -570,47 +665,46 @@ impl App {
                     return Task::none();
                 };
                 let email = form.email.trim().to_string();
-                if email.is_empty() || form.password.is_empty() || form.busy {
+                if form.busy {
+                    return Task::none();
+                }
+                if email.is_empty() || form.password.is_empty() {
                     form.error = Some("Enter your Zdrofit email and password.".into());
                     return Task::none();
                 }
                 form.busy = true;
                 form.error = None;
-                self.client = ZdrofitClient::new(BASE_URL);
-                self.clubs.clear();
+                let (password, remember) = (form.password.clone(), form.remember);
+                self.reset_session();
                 Task::perform(
-                    sign_in(
-                        self.client.clone(),
-                        email,
-                        form.password.clone(),
-                        form.remember,
-                    ),
+                    sign_in(self.client.clone(), email, password, remember),
                     Message::SignedIn,
                 )
             }
             Message::SignedIn(Ok(signed_in)) => {
                 let email = signed_in.account.email.clone();
+                let account = match self.accounts.iter().find(|a| a.email == email).cloned() {
+                    Some(existing) if signed_in.remembered => Account {
+                        name: signed_in.account.name.clone(),
+                        session_expires_at: signed_in.account.session_expires_at,
+                        ..existing
+                    },
+                    _ => signed_in.account.clone(),
+                };
                 if signed_in.remembered {
-                    let stored = self.accounts.iter().find(|a| a.email == email).cloned();
-                    let account = match stored {
-                        Some(existing) => Account {
-                            name: signed_in.account.name.clone(),
-                            session_expires_at: signed_in.account.session_expires_at,
-                            ..existing
-                        },
-                        None => signed_in.account.clone(),
-                    };
                     match self.accounts.iter_mut().find(|a| a.email == email) {
                         Some(slot) => *slot = account.clone(),
                         None => self.accounts.push(account.clone()),
                     }
-                    self.current = Some(account);
-                } else {
-                    self.current = Some(signed_in.account);
                 }
+                self.current = Some(account);
                 self.remembered = signed_in.remembered;
+                self.screen = Screen::Main;
+                self.page = Page::Clubs;
                 let save = self.save_current_token();
-                Task::batch([self.open_clubs(), save])
+                let clubs = self.load_clubs();
+                let upcoming = self.refresh_upcoming();
+                Task::batch([clubs, upcoming, save])
             }
             Message::SignedIn(Err(error)) => {
                 match &mut self.screen {
@@ -622,39 +716,52 @@ impl App {
                 }
                 Task::none()
             }
-            Message::ClubsLoaded(result) => {
-                match result {
-                    Ok(clubs) => {
-                        self.clubs = clubs;
-                        self.clubs.sort_by(|a, b| a.full_name.cmp(&b.full_name));
-                    }
-                    Err(error) => {
-                        self.notify(Tone::Error, format!("Could not load clubs: {error}"))
-                    }
+            Message::Navigate(page) => {
+                self.page = match page {
+                    Page::Schedule if self.club.is_none() => Page::Clubs,
+                    other => other,
+                };
+                match page {
+                    Page::Bookings if !self.upcoming_loading => self.refresh_upcoming(),
+                    _ => Task::none(),
                 }
-                if let Screen::Clubs(view) = &mut self.screen {
-                    view.loading = false;
+            }
+            Message::ClubsLoaded(result) => {
+                self.clubs_loading = false;
+                match result {
+                    Ok(mut clubs) => {
+                        clubs.sort_by(|a, b| a.full_name.cmp(&b.full_name));
+                        self.clubs = clubs;
+                        let favorite = self
+                            .current
+                            .as_ref()
+                            .and_then(|a| a.favorite_club_ids.first().copied())
+                            .and_then(|id| self.clubs.iter().find(|c| c.id == id).cloned());
+                        if let (None, Some(club)) = (&self.club, favorite) {
+                            return self.open_club(club);
+                        }
+                    }
+                    Err(error) => self.toast(Tone::Error, format!("Could not load clubs: {error}")),
                 }
                 Task::none()
             }
             Message::ClubQuery(query) => {
-                if let Screen::Clubs(view) = &mut self.screen {
-                    view.query = query;
-                }
+                self.club_query = query;
                 Task::none()
             }
             Message::ToggleFavorite(club_id) => {
                 let Some(account) = self.current.as_mut() else {
                     return Task::none();
                 };
-                if let Some(index) = account
+                match account
                     .favorite_club_ids
                     .iter()
                     .position(|id| *id == club_id)
                 {
-                    account.favorite_club_ids.remove(index);
-                } else {
-                    account.favorite_club_ids.push(club_id);
+                    Some(index) => {
+                        account.favorite_club_ids.remove(index);
+                    }
+                    None => account.favorite_club_ids.push(club_id),
                 }
                 let favorites = account.favorite_club_ids.clone();
                 let email = account.email.clone();
@@ -671,61 +778,70 @@ impl App {
             }
             Message::SelectClub(club_id) => {
                 match self.clubs.iter().find(|c| c.id == club_id).cloned() {
-                    Some(club) => self.open_classes(club),
+                    Some(club) => self.open_club(club),
                     None => Task::none(),
                 }
             }
-            Message::ShowClubs => self.open_clubs(),
-            Message::ClassesLoaded(result) => {
-                let Screen::Classes(view) = &mut self.screen else {
+            Message::ClassesLoaded(club_id, result) => {
+                if self.club.as_ref().map(|c| c.id) != Some(club_id) {
                     return Task::none();
-                };
-                view.loading = false;
+                }
+                self.classes_loading = false;
                 match result {
                     Ok(classes) => {
-                        view.day = view
+                        self.day = self
                             .day
                             .filter(|d| classes.iter().any(|c| c.date() == *d))
                             .or_else(|| classes.first().map(ClassEntry::date));
-                        view.classes = classes;
+                        self.classes = classes;
                     }
                     Err(error) => {
-                        self.notify(Tone::Error, format!("Could not load classes: {error}"))
+                        self.toast(Tone::Error, format!("Could not load classes: {error}"))
                     }
                 }
                 Task::none()
             }
-            Message::RefreshClasses => {
-                let Screen::Classes(view) = &mut self.screen else {
-                    return Task::none();
-                };
-                view.loading = true;
-                Task::perform(
-                    load_classes(self.client.clone(), view.club.id),
-                    Message::ClassesLoaded,
-                )
-            }
-            Message::SelectDay(day) => {
-                if let Screen::Classes(view) = &mut self.screen {
-                    view.day = Some(day);
+            Message::RefreshClasses => match self.club.clone() {
+                Some(club) => {
+                    let upcoming = self.refresh_upcoming();
+                    Task::batch([self.open_club(club), upcoming])
                 }
+                None => Task::none(),
+            },
+            Message::SelectDay(day) => {
+                self.day = Some(day);
                 Task::none()
             }
             Message::ClassQuery(query) => {
-                if let Screen::Classes(view) = &mut self.screen {
-                    view.query = query;
+                self.class_query = query;
+                Task::none()
+            }
+            Message::UpcomingLoaded(result) => {
+                self.upcoming_loading = false;
+                match result {
+                    Ok(mut upcoming) => {
+                        upcoming.sort_by(|a, b| a.start_time.cmp(&b.start_time));
+                        self.upcoming = upcoming;
+                    }
+                    Err(error) => self.toast(
+                        Tone::Error,
+                        format!("Could not load your bookings: {error}"),
+                    ),
                 }
                 Task::none()
             }
+            Message::RefreshUpcoming => self.refresh_upcoming(),
             Message::Book(class_id) => {
-                let Screen::Classes(view) = &self.screen else {
+                let (Some(club), Some(class)) = (
+                    self.club.clone(),
+                    self.classes.iter().find(|c| c.item.id == class_id).cloned(),
+                ) else {
                     return Task::none();
                 };
-                let Some(class) = view.classes.iter().find(|c| c.item.id == class_id).cloned()
-                else {
+                if self.job_for_class(class_id).is_some() {
                     return Task::none();
-                };
-                let availability = class.availability(Utc::now());
+                }
+                let availability = self.availability(&class);
                 if !availability.can_schedule() {
                     return Task::none();
                 }
@@ -733,67 +849,85 @@ impl App {
                     Availability::OpensLater { opens_at } => Some(opens_at.with_timezone(&Utc)),
                     _ => None,
                 };
+                let id = self.next_job_id;
+                self.next_job_id += 1;
                 let plan = BookingPlan {
                     class_id,
-                    club_id: view.club.id,
+                    club_id: club.id,
                     opens_at,
                 };
-                let (task, handle) = booking_task(self.client.clone(), plan).abortable();
-                let first = if opens_at.is_some() {
-                    "Waiting for registration to open."
-                } else {
-                    "Booking…"
+                let (task, handle) = booking_task(id, self.client.clone(), plan).abortable();
+                let starts = view::local(&class.starts_at).format("%a %d %b, %H:%M");
+                let (first, toast) = match opens_at {
+                    Some(at) => (
+                        "Scheduled. Waiting for registration to open.".to_string(),
+                        format!(
+                            "{} on {starts} scheduled. Booking starts {}.",
+                            class.item.name,
+                            view::relative_day(at, Utc::now())
+                        ),
+                    ),
+                    None => (
+                        "Booking…".to_string(),
+                        format!("Booking {} on {starts}…", class.item.name),
+                    ),
                 };
-                self.screen = Screen::Booking(Box::new(BookingView {
-                    club: view.club.clone(),
+                self.jobs.push(Job {
+                    id,
+                    account: self
+                        .current
+                        .as_ref()
+                        .map(|a| a.name.clone())
+                        .unwrap_or_default(),
+                    club,
                     class,
                     opens_at,
                     phase: if opens_at.is_some() {
-                        BookingPhase::Waiting
+                        JobPhase::Waiting
                     } else {
-                        BookingPhase::Booking
+                        JobPhase::Booking
                     },
                     attempts: 0,
                     log: vec![LogLine {
                         at: Utc::now(),
-                        text: first.into(),
+                        text: first,
                         tone: Tone::Info,
                     }],
                     outcome: None,
                     handle: Some(handle),
-                }));
+                });
+                self.toast(Tone::Info, toast);
                 task
             }
-            Message::Booking(event) => {
-                let Screen::Booking(view) = &mut self.screen else {
+            Message::Booking(id, event) => {
+                let Some(job) = self.job_mut(id) else {
                     return Task::none();
                 };
-                let now = Utc::now();
                 let line = match event {
                     BookingEvent::Waiting => None,
                     BookingEvent::SessionRefreshed => {
-                        Some(("Session refreshed, ready to book.".to_string(), Tone::Info))
+                        Some(("Session renewed, ready to book.".to_string(), Tone::Info))
                     }
                     BookingEvent::SessionRefreshFailed(error) => Some((
                         format!(
-                            "Could not refresh the session: {error}. Trying with the current one."
+                            "Could not renew the session: {error}. Trying with the current one."
                         ),
                         Tone::Warning,
                     )),
                     BookingEvent::RapidFireStarted => {
-                        view.phase = BookingPhase::RapidFire;
+                        job.phase = JobPhase::RapidFire;
                         Some((
-                            "Registration is open. Booking every 0.5 s for up to 3 minutes."
+                            "Registration is open. Trying every 0.5 s for up to 3 minutes."
                                 .to_string(),
                             Tone::Info,
                         ))
                     }
                     BookingEvent::Attempt { attempt, error } => {
-                        view.attempts = attempt;
+                        job.attempts = attempt;
                         Some((format!("Attempt {attempt}: {error}"), Tone::Error))
                     }
                     BookingEvent::NewError { attempt, error } => {
-                        view.attempts = view.attempts.max(attempt);
+                        job.attempts = job.attempts.max(attempt);
                         Some((
                             format!("New error at attempt {attempt}: {error}"),
                             Tone::Warning,
@@ -801,23 +935,24 @@ impl App {
                     }
                 };
                 if let Some((text, tone)) = line {
-                    view.log.push(LogLine {
-                        at: now,
+                    job.log.push(LogLine {
+                        at: Utc::now(),
                         text,
                         tone,
                     });
                 }
                 Task::none()
             }
-            Message::BookingFinished(outcome) => {
-                let Screen::Booking(view) = &mut self.screen else {
+            Message::BookingFinished(id, outcome) => {
+                let Some(job) = self.job_mut(id) else {
                     return Task::none();
                 };
-                view.phase = BookingPhase::Done;
-                view.handle = None;
+                job.phase = JobPhase::Done;
+                job.handle = None;
+                let name = job.class.item.name.clone();
                 let (text, tone) = match &outcome {
                     BookingOutcome::Booked { attempts, .. } => {
-                        view.attempts = *attempts;
+                        job.attempts = *attempts;
                         (format!("Booked on attempt {attempts}."), Tone::Success)
                     }
                     BookingOutcome::AlreadyBooked => (
@@ -825,36 +960,53 @@ impl App {
                         Tone::Warning,
                     ),
                     BookingOutcome::TimedOut { attempts, .. } => {
-                        view.attempts = *attempts;
+                        job.attempts = *attempts;
                         (format!("Gave up after {attempts} attempts."), Tone::Error)
                     }
                     BookingOutcome::Failed(error) => (error.clone(), Tone::Error),
                 };
-                view.log.push(LogLine {
+                job.log.push(LogLine {
                     at: Utc::now(),
-                    text,
+                    text: text.clone(),
                     tone,
                 });
-                view.outcome = Some(outcome);
-                self.save_current_token()
+                job.outcome = Some(outcome);
+                let club_id = job.club.id;
+                self.toast(tone, format!("{name}: {text}"));
+                let save = self.save_current_token();
+                let upcoming = self.refresh_upcoming();
+                let classes = match self.club.clone() {
+                    Some(club) if club.id == club_id => {
+                        self.classes_loading = true;
+                        Task::perform(load_classes(self.client.clone(), club_id), move |r| {
+                            Message::ClassesLoaded(club_id, r)
+                        })
+                    }
+                    _ => Task::none(),
+                };
+                Task::batch([save, upcoming, classes])
             }
-            Message::CancelBooking => {
-                if let Screen::Booking(view) = &mut self.screen {
-                    if let Some(handle) = view.handle.take() {
+            Message::CancelJob(id) => {
+                if let Some(job) = self.job_mut(id) {
+                    if let Some(handle) = job.handle.take() {
                         handle.abort();
                     }
-                    let club = view.club.clone();
-                    return self.open_classes(club);
+                    let name = job.class.item.name.clone();
+                    self.jobs.retain(|j| j.id != id);
+                    if self.page == Page::Job(id) {
+                        self.page = Page::Bookings;
+                    }
+                    self.toast(Tone::Info, format!("Stopped booking {name}."));
                 }
                 Task::none()
             }
-            Message::BackToClasses => match &self.screen {
-                Screen::Booking(view) => {
-                    let club = view.club.clone();
-                    self.open_classes(club)
+            Message::DismissJob(id) => {
+                self.jobs.retain(|j| j.id != id);
+                if self.page == Page::Job(id) {
+                    self.page = Page::Bookings;
                 }
-                _ => Task::none(),
-            },
+                Task::none()
+            }
         }
     }
 

@@ -7,6 +7,7 @@ pub const BOOKING_WINDOW: TimeDelta = TimeDelta::hours(48);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Availability {
+    Booked,
     Bookable,
     Waitlist,
     Full,
@@ -30,6 +31,7 @@ impl Availability {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClassEntry {
     pub item: ClassItem,
+    pub zone: Option<String>,
     pub starts_at: DateTime<Tz>,
 }
 
@@ -42,7 +44,22 @@ impl ClassEntry {
         self.starts_at.date_naive()
     }
 
+    pub fn duration(&self) -> Option<TimeDelta> {
+        parse_duration(self.item.duration.as_deref()?)
+    }
+
+    pub fn ends_at(&self) -> Option<DateTime<Tz>> {
+        Some(self.starts_at + self.duration()?)
+    }
+
+    pub fn is_booked_by_me(&self) -> bool {
+        self.item.users.iter().flatten().any(|u| u.is_current_user)
+    }
+
     pub fn availability(&self, now: DateTime<Utc>) -> Availability {
+        if self.is_booked_by_me() {
+            return Availability::Booked;
+        }
         match self.item.status.as_str() {
             "Bookable" => Availability::Bookable,
             "Awaitable" => Availability::Waitlist,
@@ -65,16 +82,42 @@ pub fn parse_start_time(raw: &str) -> Option<DateTime<Tz>> {
     Warsaw.from_local_datetime(&naive).earliest()
 }
 
+pub fn parse_duration(raw: &str) -> Option<TimeDelta> {
+    let mut rest = raw.strip_prefix("PT")?;
+    let mut total = TimeDelta::zero();
+    while !rest.is_empty() {
+        let unit_at = rest.find(|c: char| c.is_ascii_alphabetic())?;
+        let amount: i64 = rest[..unit_at].parse().ok()?;
+        total += match &rest[unit_at..unit_at + 1] {
+            "H" => TimeDelta::hours(amount),
+            "M" => TimeDelta::minutes(amount),
+            "S" => TimeDelta::seconds(amount),
+            _ => return None,
+        };
+        rest = &rest[unit_at + 1..];
+    }
+    (total > TimeDelta::zero()).then_some(total)
+}
+
 pub fn upcoming_classes(response: WeeklyClassesResponse, now: DateTime<Utc>) -> Vec<ClassEntry> {
     let mut entries: Vec<ClassEntry> = response
         .calendar_data
         .into_iter()
-        .flat_map(|zone| zone.classes_per_hour)
-        .flat_map(|hour| hour.classes_per_day)
-        .flatten()
-        .filter_map(|item| {
+        .flat_map(|zone| {
+            let name = zone.zone_name;
+            zone.classes_per_hour
+                .into_iter()
+                .flat_map(|hour| hour.classes_per_day)
+                .flatten()
+                .map(move |item| (name.clone(), item))
+        })
+        .filter_map(|(zone, item)| {
             let starts_at = parse_start_time(&item.start_time)?;
-            Some(ClassEntry { item, starts_at })
+            Some(ClassEntry {
+                item,
+                zone,
+                starts_at,
+            })
         })
         .filter(|entry| entry.starts_at.with_timezone(&Utc) > now)
         .collect();
@@ -115,6 +158,8 @@ mod tests {
                 available: 5,
             },
             trainer: None,
+            duration: Some("PT55M".into()),
+            users: None,
         }
     }
 
@@ -143,6 +188,7 @@ mod tests {
     #[test]
     fn too_soon_opens_48h_before_start() {
         let entry = ClassEntry {
+            zone: None,
             item: item(
                 1,
                 "Unavailable",
@@ -163,6 +209,7 @@ mod tests {
     #[test]
     fn ended_classes_are_not_bookable() {
         let entry = ClassEntry {
+            zone: None,
             item: item(
                 1,
                 "Unavailable",
@@ -213,5 +260,58 @@ mod tests {
             format_countdown(TimeDelta::seconds(2 * 86_400 + 3600)),
             "2d 1h 00m"
         );
+    }
+
+    #[test]
+    fn durations_including_negative_parts() {
+        assert_eq!(parse_duration("PT55M"), Some(TimeDelta::minutes(55)));
+        assert_eq!(parse_duration("PT1H-5M"), Some(TimeDelta::minutes(55)));
+        assert_eq!(parse_duration("PT1H30M"), Some(TimeDelta::minutes(90)));
+        assert_eq!(parse_duration("garbage"), None);
+    }
+
+    #[test]
+    fn own_booking_wins_over_status() {
+        let mut booked = item(
+            1,
+            "Unavailable",
+            Some("Too soon to book"),
+            "2026-12-20T18:00:00",
+        );
+        booked.users = Some(vec![crate::types::ClassUser {
+            is_current_user: true,
+        }]);
+        let entry = ClassEntry {
+            zone: Some("SALA".into()),
+            starts_at: parse_start_time(&booked.start_time).unwrap(),
+            item: booked,
+        };
+        assert_eq!(
+            entry.availability(utc("2026-12-16T12:00:00Z")),
+            Availability::Booked
+        );
+        assert_eq!(
+            entry.ends_at().unwrap().format("%H:%M").to_string(),
+            "18:55"
+        );
+    }
+
+    #[test]
+    fn my_calendar_future_items_parse() {
+        let json = serde_json::json!({
+            "FutureItems": {"Page": 1, "HasMore": false, "Items": [{
+                "Id": 1229499, "Type": "GroupClass", "Name": "Intro Reformer",
+                "StartTime": "2026-03-05T16:00:00", "EndTime": "2026-03-05T16:55:00",
+                "Club": "Zdrofit Warszawa Połczyńska 4 (Fort Wola)", "Zone": "STREFA PILATES REFORMER",
+                "IsStandBy": true, "StandByQueueNumber": 3, "TrainerDisplayName": "Weronika Andrzejak",
+                "Users": [{"Id": 1, "IsCurrentUser": true}]
+            }]},
+            "PastItems": {"Page": 1, "HasMore": false, "Items": []}
+        });
+        let parsed: crate::types::MyCalendarResponse = serde_json::from_value(json).unwrap();
+        let item = &parsed.future_items.items[0];
+        assert_eq!(item.zone.as_deref(), Some("STREFA PILATES REFORMER"));
+        assert_eq!(item.stand_by_queue_number, Some(3));
+        assert!(item.is_stand_by);
     }
 }

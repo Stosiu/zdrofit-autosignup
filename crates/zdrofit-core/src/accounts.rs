@@ -56,12 +56,7 @@ struct LegacyAccount {
 
 impl AccountStore {
     pub fn default_location() -> Option<Self> {
-        let name = match crate::dev::profile() {
-            Some(profile) => format!("zdrofit-{profile}"),
-            None => "zdrofit".to_string(),
-        };
-        let dirs = directories::ProjectDirs::from("dev", "stosiu", &name)?;
-        Some(Self::at(dirs.config_dir().join("accounts.json")))
+        Some(Self::at(config_dir()?.join("accounts.json")))
     }
 
     pub fn at(path: PathBuf) -> Self {
@@ -164,6 +159,14 @@ impl AccountStore {
         self.write(&accounts)?;
         Ok(count)
     }
+}
+
+pub(crate) fn config_dir() -> Option<PathBuf> {
+    let name = match crate::dev::profile() {
+        Some(profile) => format!("zdrofit-{profile}"),
+        None => "zdrofit".to_string(),
+    };
+    directories::ProjectDirs::from("dev", "stosiu", &name).map(|d| d.config_dir().to_path_buf())
 }
 
 pub fn legacy_accounts_path() -> Option<PathBuf> {

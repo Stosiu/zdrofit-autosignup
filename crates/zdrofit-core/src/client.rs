@@ -6,8 +6,8 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::types::{
-    BookClassResponse, Club, LoginRequest, LoginResponse, MyActivity, MyCalendarResponse,
-    WeeklyClassesResponse,
+    BookClassResponse, CancellationSummary, Club, LoginRequest, LoginResponse, MyActivity,
+    MyCalendarResponse, WeeklyClassesResponse,
 };
 
 pub const BASE_URL: &str = "https://zdrofit.perfectgym.pl/ClientPortal2";
@@ -295,26 +295,44 @@ impl ZdrofitClient {
                 snippet,
             }
         })?;
-        let errors = parsed.errors.clone().unwrap_or_default();
-        if !status.is_success() || !errors.is_empty() {
-            let joined = errors
-                .iter()
-                .map(|e| e.message.clone())
-                .collect::<Vec<_>>()
-                .join(", ");
-            let message = parsed
-                .message
-                .clone()
-                .filter(|m| !m.is_empty())
-                .or((!joined.is_empty()).then_some(joined))
-                .unwrap_or_else(|| status.to_string());
-            return Err(ApiError::Booking {
-                status: status.as_u16(),
-                message,
-                codes: errors.into_iter().map(|e| e.code).collect(),
-            });
+        action_result(status, parsed)
+    }
+
+    pub async fn cancellation_summary(
+        &self,
+        class_id: i64,
+        user_id: i64,
+    ) -> Result<CancellationSummary, ApiError> {
+        let request = self
+            .http
+            .post(self.url("Classes/ClassCalendar/SummarizeBookingCancellation"))
+            .header("X-Hash", "#/MyCalendar")
+            .json(&json!({ "timeTableEventId": class_id, "userId": user_id }));
+        Self::json(self.authorized(request).send().await?).await
+    }
+
+    pub async fn cancel_booking(&self, class_id: i64, user_id: i64) -> Result<(), ApiError> {
+        let request = self
+            .http
+            .post(self.url("Classes/ClassCalendar/CancelBooking"))
+            .header("X-Hash", "#/MyCalendar")
+            .json(&json!({ "classId": class_id, "userId": user_id }));
+        let response = self.authorized(request).send().await?;
+        let status = response.status();
+        if status == StatusCode::UNAUTHORIZED {
+            return Err(ApiError::Unauthorized);
         }
-        Ok(parsed)
+        let content_type = content_type(&response);
+        let text = response.text().await?;
+        match serde_json::from_str::<BookClassResponse>(&text) {
+            Ok(parsed) => action_result(status, parsed).map(|_| ()),
+            Err(_) if status.is_success() => Ok(()),
+            Err(_) => Err(ApiError::UnexpectedResponse {
+                status: status.as_u16(),
+                content_type,
+                snippet: text.chars().take(300).collect(),
+            }),
+        }
     }
 
     async fn json<T: serde::de::DeserializeOwned>(response: Response) -> Result<T, ApiError> {
@@ -339,6 +357,32 @@ impl ZdrofitClient {
         }
         Ok(response.json().await?)
     }
+}
+
+fn action_result(
+    status: StatusCode,
+    parsed: BookClassResponse,
+) -> Result<BookClassResponse, ApiError> {
+    let errors = parsed.errors.clone().unwrap_or_default();
+    if status.is_success() && errors.is_empty() {
+        return Ok(parsed);
+    }
+    let joined = errors
+        .iter()
+        .map(|e| e.message.clone())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let message = parsed
+        .message
+        .clone()
+        .filter(|m| !m.is_empty())
+        .or((!joined.is_empty()).then_some(joined))
+        .unwrap_or_else(|| status.to_string());
+    Err(ApiError::Booking {
+        status: status.as_u16(),
+        message,
+        codes: errors.into_iter().map(|e| e.code).collect(),
+    })
 }
 
 fn content_type(response: &Response) -> String {

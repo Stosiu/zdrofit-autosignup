@@ -20,6 +20,7 @@ crates/zdrofit-core/      # no UI code
   src/schedule.rs         # flattening WeeklyClasses, Europe/Warsaw times, availability, countdown format
   src/session.rs          # JWT expiry and session state
   src/accounts.rs         # accounts.json metadata, keychain secrets, import of the old CLI file
+  src/scheduled.rs        # scheduled.json: scheduled bookings per account, resumed after login
   src/updater.rs          # latest.json check, download with SHA-256 check, in-place install (.app swap or binary self-replace)
   src/dev.rs              # debug-only env overrides (ZDROFIT_API_URL, ZDROFIT_PROFILE, ZDROFIT_MANIFEST_URL)
   tests/client.rs         # wiremock tests for client and booking
@@ -44,7 +45,9 @@ website/                  # landing page
 - Booking window opens 48 hours before the class start (`schedule::BOOKING_WINDOW`).
 - Waiting uses wall-clock checks in steps of at most 15 s, because a monotonic clock stops while the computer sleeps.
 - `Clubs/GetAvailableClassesClubs` and `WeeklyClasses` answer without a session, so session validity is checked with `POST Auth/Login/Identity` (401 when the token is invalid).
-- Auto-update runs only in release builds (or a debug build with `ZDROFIT_MANIFEST_URL`). It installs in the background and asks the user to restart; it never restarts on its own because scheduled bookings live in memory.
+- Auto-update runs only in release builds (or a debug build with `ZDROFIT_MANIFEST_URL`). It installs in the background and asks the user to restart; it never restarts on its own because a restart interrupts running bookings.
+- Scheduled bookings are saved to `scheduled.json` and resumed when their account logs in again: still waiting resumes the wait, registration already open books at once, a class that has started is dropped.
+- Cancelling follows the portal: `SummarizeBookingCancellation` first (its warnings, such as a late-cancellation fee, are shown for confirmation), then `CancelBooking`. `CanCancel: false` from `MyCalendar` disables it.
 - The app reads the keychain only when an account is opened; account cards use `session_expires_at` from accounts.json. Every new ad-hoc signed build makes macOS ask once for keychain access.
 
 ## Commands

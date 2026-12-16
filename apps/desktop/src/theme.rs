@@ -201,6 +201,17 @@ pub fn primary(_: &Theme, status: button::Status) -> button::Style {
     filled(ACCENT, ACCENT_HOVER, ON_ACCENT, status)
 }
 
+pub fn danger(_: &Theme, status: button::Status) -> button::Style {
+    filled(DANGER, color!(0xf57478), color!(0x1f0506), status)
+}
+
+pub fn scrim(_: &Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(alpha(color!(0x000000), 0.62))),
+        ..container::Style::default()
+    }
+}
+
 pub fn schedule(_: &Theme, status: button::Status) -> button::Style {
     filled(VIOLET, VIOLET_HOVER, color!(0x14092e), status)
 }
@@ -264,7 +275,11 @@ pub fn danger_ghost(_: &Theme, status: button::Status) -> button::Style {
     };
     button::Style {
         background,
-        text_color: DANGER,
+        text_color: if status == button::Status::Disabled {
+            FAINT
+        } else {
+            DANGER
+        },
         border: rounded(9.0),
         shadow: Shadow::default(),
         snap: true,

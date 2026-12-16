@@ -13,7 +13,8 @@ use zdrofit_core::types::{Club, MyActivity, WeeklyClassesResponse};
 use zdrofit_core::updater::{Relaunch, Update};
 
 use crate::{
-    App, Job, JobPhase, LogLine, LoginForm, Page, Screen, Toast, Tone, UpdateState, theme, view,
+    App, CancelFlow, CancelPhase, Job, JobPhase, LogLine, LoginForm, Page, Screen, Toast, Tone,
+    UpdateState, theme, view,
 };
 
 const SIZE: (f32, f32) = (1180.0, 760.0);
@@ -108,8 +109,8 @@ fn signed_in() -> App {
     app.classes = schedule::upcoming_classes(weekly, Utc::now());
     app.day = app.classes.first().map(|c| c.date());
     app.upcoming = serde_json::from_value::<Vec<MyActivity>>(json!([
-        {"Id": 13, "Name": "Pilates", "StartTime": at(5, 0), "EndTime": at(5, 55), "Club": "Zdrofit Wola Jana Kazimierza", "Zone": "SALA JOGI", "TrainerDisplayName": "Ola Nowak", "IsStandBy": false},
-        {"Id": 99, "Name": "Yoga", "StartTime": at(26, 0), "EndTime": at(27, 0), "Club": "Zdrofit Wola Jana Kazimierza", "Zone": "SALA JOGI", "TrainerDisplayName": "Ola Nowak", "IsStandBy": true, "StandByQueueNumber": 2}
+        {"Id": 13, "Name": "Pilates", "StartTime": at(5, 0), "EndTime": at(5, 55), "Club": "Zdrofit Wola Jana Kazimierza", "Zone": "SALA JOGI", "TrainerDisplayName": "Ola Nowak", "IsStandBy": false, "CanCancel": true, "Users": [{"Id": 3}]},
+        {"Id": 99, "Name": "Yoga", "StartTime": at(26, 0), "EndTime": at(27, 0), "Club": "Zdrofit Wola Jana Kazimierza", "Zone": "SALA JOGI", "TrainerDisplayName": "Ola Nowak", "IsStandBy": true, "StandByQueueNumber": 2, "CanCancel": false, "Users": [{"Id": 3}]}
     ]))
     .unwrap();
     let job = |id: u64, class_id: i64| {
@@ -122,6 +123,7 @@ fn signed_in() -> App {
         Job {
             id,
             account: "Anna Kowalska".into(),
+            email: "anna@example.com".into(),
             club: app.clubs[0].clone(),
             opens_at: Some(class.booking_opens_at().with_timezone(&Utc)),
             class,
@@ -200,6 +202,21 @@ fn render_screens() {
 
     app.page = Page::Bookings;
     render(&app, "07-bookings");
+
+    app.cancel = Some(CancelFlow {
+        activity: app.upcoming[0].clone(),
+        phase: CancelPhase::Confirm(vec![
+            "Late cancellation".into(),
+            "Cancelling less than 2 hours before the class counts as a no-show.".into(),
+        ]),
+    });
+    render(&app, "07b-cancel-warning");
+    app.cancel = Some(CancelFlow {
+        activity: app.upcoming[0].clone(),
+        phase: CancelPhase::Confirm(Vec::new()),
+    });
+    render(&app, "07c-cancel-confirm");
+    app.cancel = None;
 
     app.page = Page::Job(1);
     render(&app, "08-job-waiting");

@@ -17,8 +17,9 @@ use zdrofit_core::accounts::{self, Account, AccountStore, Secrets};
 use zdrofit_core::booking::{self, BookingEvent, BookingOutcome, BookingPlan};
 use zdrofit_core::client::{ApiError, Credentials, ZdrofitClient};
 use zdrofit_core::schedule::{self, Availability, ClassEntry};
+use zdrofit_core::scheduled::{Resume, ScheduleStore, ScheduledBooking};
 use zdrofit_core::session::{session_state, token_expiry};
-use zdrofit_core::types::{Club, MyActivity};
+use zdrofit_core::types::{CancellationSummary, Club, MyActivity};
 use zdrofit_core::updater::{self, Relaunch, Update};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -67,6 +68,7 @@ fn main() -> iced::Result {
 pub struct App {
     client: ZdrofitClient,
     store: Option<AccountStore>,
+    schedule_store: Option<ScheduleStore>,
     accounts: Vec<Account>,
     current: Option<Account>,
     remembered: bool,
@@ -82,6 +84,7 @@ pub struct App {
     class_query: String,
     upcoming: Vec<MyActivity>,
     upcoming_loading: bool,
+    cancel: Option<CancelFlow>,
     jobs: Vec<Job>,
     next_job_id: u64,
     toast: Option<Toast>,
@@ -115,9 +118,22 @@ pub struct LoginForm {
     pub error: Option<String>,
 }
 
+pub struct CancelFlow {
+    pub activity: MyActivity,
+    pub phase: CancelPhase,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum CancelPhase {
+    Checking,
+    Confirm(Vec<String>),
+    Cancelling,
+}
+
 pub struct Job {
     pub id: u64,
     pub account: String,
+    pub email: String,
     pub club: Club,
     pub class: ClassEntry,
     pub opens_at: Option<DateTime<Utc>>,
@@ -222,6 +238,12 @@ pub enum Message {
     BookingFinished(u64, BookingOutcome),
     CancelJob(u64),
     DismissJob(u64),
+    ScheduledRestored(String, Result<Vec<ScheduledBooking>, String>),
+    CancelBooking(i64),
+    CancellationChecked(i64, Result<CancellationSummary, String>),
+    ConfirmCancel,
+    KeepBooking,
+    BookingCancelled(i64, Result<(), String>),
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
@@ -378,6 +400,16 @@ async fn load_classes(client: ZdrofitClient, club_id: i64) -> Result<Vec<ClassEn
     Ok(schedule::upcoming_classes(response, Utc::now()))
 }
 
+fn forget_scheduled(store: Option<ScheduleStore>, email: String, class_id: i64) -> Task<Message> {
+    match store {
+        Some(store) => Task::future(blocking(move || {
+            let _ = store.remove(&email, class_id);
+        }))
+        .discard(),
+        None => Task::none(),
+    }
+}
+
 async fn load_upcoming(client: ZdrofitClient) -> Result<Vec<MyActivity>, String> {
     with_reauth(client, |c| async move { c.my_upcoming().await }).await
 }
@@ -418,6 +450,7 @@ impl App {
         let app = Self {
             client: ZdrofitClient::new(&zdrofit_core::dev::api_base_url()),
             store: store.clone(),
+            schedule_store: ScheduleStore::default_location(),
             accounts: Vec::new(),
             current: None,
             remembered: false,
@@ -433,6 +466,7 @@ impl App {
             class_query: String::new(),
             upcoming: Vec::new(),
             upcoming_loading: false,
+            cancel: None,
             jobs: Vec::new(),
             next_job_id: 1,
             toast: None,
@@ -527,7 +561,67 @@ impl App {
         self.class_query.clear();
         self.club_query.clear();
         self.upcoming.clear();
+        self.cancel = None;
         self.page = Page::Clubs;
+    }
+
+    fn start_job(
+        &mut self,
+        club: Club,
+        class: ClassEntry,
+        opens_at: Option<DateTime<Utc>>,
+        first: String,
+    ) -> Task<Message> {
+        let id = self.next_job_id;
+        self.next_job_id += 1;
+        let plan = BookingPlan {
+            class_id: class.item.id,
+            club_id: club.id,
+            opens_at,
+        };
+        let (task, handle) = booking_task(id, self.client.clone(), plan).abortable();
+        let (account, email) = self
+            .current
+            .as_ref()
+            .map(|a| (a.name.clone(), a.email.clone()))
+            .unwrap_or_default();
+        self.jobs.push(Job {
+            id,
+            account,
+            email,
+            club,
+            class,
+            opens_at,
+            phase: if opens_at.is_some() {
+                JobPhase::Waiting
+            } else {
+                JobPhase::Booking
+            },
+            attempts: 0,
+            log: vec![LogLine {
+                at: Utc::now(),
+                text: first,
+                tone: Tone::Info,
+            }],
+            outcome: None,
+            handle: Some(handle),
+        });
+        task
+    }
+
+    fn restore_scheduled(&mut self) -> Task<Message> {
+        let (Some(store), Some(account)) = (self.schedule_store.clone(), self.current.as_ref())
+        else {
+            return Task::none();
+        };
+        let email = account.email.clone();
+        Task::perform(
+            blocking({
+                let email = email.clone();
+                move || store.for_account(&email).map_err(|e| e.to_string())
+            }),
+            move |result| Message::ScheduledRestored(email.clone(), result),
+        )
     }
 
     fn load_clubs(&mut self) -> Task<Message> {
@@ -805,7 +899,8 @@ impl App {
                 let save = self.save_current_token();
                 let clubs = self.load_clubs();
                 let upcoming = self.refresh_upcoming();
-                Task::batch([clubs, upcoming, save])
+                let restore = self.restore_scheduled();
+                Task::batch([clubs, upcoming, save, restore])
             }
             Message::SignedIn(Err(error)) => {
                 match &mut self.screen {
@@ -950,14 +1045,6 @@ impl App {
                     Availability::OpensLater { opens_at } => Some(opens_at.with_timezone(&Utc)),
                     _ => None,
                 };
-                let id = self.next_job_id;
-                self.next_job_id += 1;
-                let plan = BookingPlan {
-                    class_id,
-                    club_id: club.id,
-                    opens_at,
-                };
-                let (task, handle) = booking_task(id, self.client.clone(), plan).abortable();
                 let starts = view::local(&class.starts_at).format("%a %d %b, %H:%M");
                 let (first, toast) = match opens_at {
                     Some(at) => (
@@ -973,32 +1060,18 @@ impl App {
                         format!("Booking {} on {starts}…", class.item.name),
                     ),
                 };
-                self.jobs.push(Job {
-                    id,
-                    account: self
-                        .current
-                        .as_ref()
-                        .map(|a| a.name.clone())
-                        .unwrap_or_default(),
-                    club,
-                    class,
-                    opens_at,
-                    phase: if opens_at.is_some() {
-                        JobPhase::Waiting
-                    } else {
-                        JobPhase::Booking
-                    },
-                    attempts: 0,
-                    log: vec![LogLine {
-                        at: Utc::now(),
-                        text: first,
-                        tone: Tone::Info,
-                    }],
-                    outcome: None,
-                    handle: Some(handle),
-                });
+                let save = match (opens_at, self.schedule_store.clone(), &self.current) {
+                    (Some(at), Some(store), Some(account)) => {
+                        let saved = ScheduledBooking::new(&account.email, &club, &class, at);
+                        Task::future(blocking(move || {
+                            let _ = store.add(saved);
+                        }))
+                        .discard()
+                    }
+                    _ => Task::none(),
+                };
                 self.toast(Tone::Info, toast);
-                task
+                Task::batch([self.start_job(club, class, opens_at, first), save])
             }
             Message::Booking(id, event) => {
                 let Some(job) = self.job_mut(id) else {
@@ -1041,7 +1114,7 @@ impl App {
                 Task::none()
             }
             Message::BookingFinished(id, outcome) => {
-                let Some(job) = self.job_mut(id) else {
+                let Some(job) = self.jobs.iter_mut().find(|j| j.id == id) else {
                     return Task::none();
                 };
                 job.phase = JobPhase::Done;
@@ -1069,6 +1142,11 @@ impl App {
                 });
                 job.outcome = Some(outcome);
                 let club_id = job.club.id;
+                let forget = forget_scheduled(
+                    self.schedule_store.clone(),
+                    job.email.clone(),
+                    job.class.item.id,
+                );
                 self.toast(tone, format!("{name}: {text}"));
                 let save = self.save_current_token();
                 let upcoming = self.refresh_upcoming();
@@ -1081,21 +1159,27 @@ impl App {
                     }
                     _ => Task::none(),
                 };
-                Task::batch([save, upcoming, classes])
+                Task::batch([save, upcoming, classes, forget])
             }
             Message::CancelJob(id) => {
-                if let Some(job) = self.job_mut(id) {
-                    if let Some(handle) = job.handle.take() {
-                        handle.abort();
-                    }
-                    let name = job.class.item.name.clone();
-                    self.jobs.retain(|j| j.id != id);
-                    if self.page == Page::Job(id) {
-                        self.page = Page::Bookings;
-                    }
-                    self.toast(Tone::Info, format!("Stopped booking {name}."));
+                let Some(job) = self.jobs.iter_mut().find(|j| j.id == id) else {
+                    return Task::none();
+                };
+                if let Some(handle) = job.handle.take() {
+                    handle.abort();
                 }
-                Task::none()
+                let name = job.class.item.name.clone();
+                let forget = forget_scheduled(
+                    self.schedule_store.clone(),
+                    job.email.clone(),
+                    job.class.item.id,
+                );
+                self.jobs.retain(|j| j.id != id);
+                if self.page == Page::Job(id) {
+                    self.page = Page::Bookings;
+                }
+                self.toast(Tone::Info, format!("Stopped booking {name}."));
+                forget
             }
             Message::DismissJob(id) => {
                 self.jobs.retain(|j| j.id != id);
@@ -1103,6 +1187,174 @@ impl App {
                     self.page = Page::Bookings;
                 }
                 Task::none()
+            }
+            Message::ScheduledRestored(email, result) => {
+                if self.current.as_ref().map(|a| a.email.as_str()) != Some(email.as_str()) {
+                    return Task::none();
+                }
+                let saved = match result {
+                    Ok(saved) => saved,
+                    Err(error) => {
+                        self.toast(
+                            Tone::Warning,
+                            format!("Could not read your scheduled bookings: {error}"),
+                        );
+                        return Task::none();
+                    }
+                };
+                let now = Utc::now();
+                let mut tasks = Vec::new();
+                let mut resumed = 0;
+                let mut missed = Vec::new();
+                for booking in saved {
+                    let class_id = booking.class.id;
+                    let resume = booking.resume(now);
+                    let entry = booking.entry();
+                    match (resume, entry) {
+                        (Resume::Missed, _) | (_, None) => {
+                            missed.push(booking.class.name.clone());
+                            tasks.push(forget_scheduled(
+                                self.schedule_store.clone(),
+                                email.clone(),
+                                class_id,
+                            ));
+                        }
+                        _ if self.job_for_class(class_id).is_some() => {}
+                        (Resume::Wait, Some(entry)) => {
+                            resumed += 1;
+                            tasks.push(self.start_job(
+                                booking.club,
+                                entry,
+                                booking.opens_at,
+                                "Scheduled again after the app was reopened. Waiting for registration to open.".into(),
+                            ));
+                        }
+                        (Resume::BookNow, Some(entry)) => {
+                            resumed += 1;
+                            tasks.push(self.start_job(
+                                booking.club,
+                                entry,
+                                None,
+                                "Registration opened while the app was closed. Booking now…".into(),
+                            ));
+                        }
+                    }
+                }
+                let mut notes = Vec::new();
+                if resumed > 0 {
+                    notes.push(format!("Picked up {resumed} scheduled booking(s)."));
+                }
+                if !missed.is_empty() {
+                    notes.push(format!(
+                        "Removed {} that started while the app was closed: {}.",
+                        missed.len(),
+                        missed.join(", ")
+                    ));
+                }
+                if !notes.is_empty() {
+                    let tone = if missed.is_empty() {
+                        Tone::Info
+                    } else {
+                        Tone::Warning
+                    };
+                    self.sticky_toast(tone, notes.join(" "));
+                }
+                Task::batch(tasks)
+            }
+            Message::CancelBooking(activity_id) => {
+                if self.cancel.is_some() {
+                    return Task::none();
+                }
+                let Some(activity) = self.upcoming.iter().find(|a| a.id == activity_id).cloned()
+                else {
+                    return Task::none();
+                };
+                let Some(user_id) = activity.user_id().filter(|_| activity.cancellable()) else {
+                    self.toast(
+                        Tone::Warning,
+                        format!(
+                            "Zdrofit does not allow cancelling {} anymore.",
+                            activity.name
+                        ),
+                    );
+                    return Task::none();
+                };
+                self.cancel = Some(CancelFlow {
+                    activity,
+                    phase: CancelPhase::Checking,
+                });
+                Task::perform(
+                    with_reauth(self.client.clone(), move |c| async move {
+                        c.cancellation_summary(activity_id, user_id).await
+                    }),
+                    move |result| Message::CancellationChecked(activity_id, result),
+                )
+            }
+            Message::CancellationChecked(activity_id, result) => {
+                let Some(flow) = self
+                    .cancel
+                    .as_mut()
+                    .filter(|f| f.activity.id == activity_id)
+                else {
+                    return Task::none();
+                };
+                match result {
+                    Ok(summary) => flow.phase = CancelPhase::Confirm(summary.lines()),
+                    Err(error) => {
+                        self.cancel = None;
+                        self.toast(
+                            Tone::Error,
+                            format!("Could not check the cancellation rules: {error}"),
+                        );
+                    }
+                }
+                Task::none()
+            }
+            Message::KeepBooking => {
+                self.cancel = None;
+                Task::none()
+            }
+            Message::ConfirmCancel => {
+                let Some(flow) = self
+                    .cancel
+                    .as_mut()
+                    .filter(|f| matches!(f.phase, CancelPhase::Confirm(_)))
+                else {
+                    return Task::none();
+                };
+                let (Some(user_id), activity_id) = (flow.activity.user_id(), flow.activity.id)
+                else {
+                    return Task::none();
+                };
+                flow.phase = CancelPhase::Cancelling;
+                Task::perform(
+                    with_reauth(self.client.clone(), move |c| async move {
+                        c.cancel_booking(activity_id, user_id).await
+                    }),
+                    move |result| Message::BookingCancelled(activity_id, result),
+                )
+            }
+            Message::BookingCancelled(activity_id, result) => {
+                let name = self
+                    .cancel
+                    .take()
+                    .filter(|f| f.activity.id == activity_id)
+                    .map(|f| f.activity.name)
+                    .unwrap_or_default();
+                match result {
+                    Ok(()) => {
+                        self.toast(Tone::Success, format!("{name} is cancelled."));
+                        self.upcoming.retain(|a| a.id != activity_id);
+                    }
+                    Err(error) => {
+                        self.toast(Tone::Error, format!("Could not cancel {name}: {error}"))
+                    }
+                }
+                let upcoming = self.refresh_upcoming();
+                match self.club.clone() {
+                    Some(club) => Task::batch([upcoming, self.open_club(club)]),
+                    None => upcoming,
+                }
             }
         }
     }

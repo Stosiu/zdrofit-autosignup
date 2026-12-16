@@ -39,7 +39,7 @@ impl LoginResponse {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "PascalCase")]
 pub struct Club {
     pub id: i64,
@@ -51,20 +51,20 @@ pub struct Club {
     pub city: Option<City>,
 }
 
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "PascalCase")]
 pub struct City {
     pub name: String,
 }
 
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "PascalCase")]
 pub struct BookingIndicator {
     pub limit: i64,
     pub available: i64,
 }
 
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "PascalCase")]
 pub struct ClassItem {
     pub id: i64,
@@ -81,7 +81,7 @@ pub struct ClassItem {
     pub users: Option<Vec<ClassUser>>,
 }
 
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "PascalCase")]
 pub struct ClassUser {
     #[serde(default)]
@@ -161,4 +161,57 @@ pub struct MyActivity {
     pub is_stand_by: bool,
     #[serde(default)]
     pub stand_by_queue_number: Option<i64>,
+    #[serde(default)]
+    pub can_cancel: Option<bool>,
+    #[serde(default)]
+    pub users: Option<Vec<ActivityUser>>,
+}
+
+impl MyActivity {
+    pub fn user_id(&self) -> Option<i64> {
+        self.users.as_ref()?.first().map(|u| u.id)
+    }
+
+    pub fn cancellable(&self) -> bool {
+        self.can_cancel != Some(false) && self.user_id().is_some()
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
+pub struct ActivityUser {
+    pub id: i64,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
+pub struct CancellationSummary {
+    #[serde(default)]
+    pub has_warnings: bool,
+    #[serde(default)]
+    pub warnings: Option<Vec<CancellationWarning>>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
+pub struct CancellationWarning {
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub additional_description: Option<String>,
+}
+
+impl CancellationSummary {
+    pub fn lines(&self) -> Vec<String> {
+        self.warnings
+            .iter()
+            .flatten()
+            .flat_map(|w| [&w.text, &w.description, &w.additional_description])
+            .flatten()
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty())
+            .collect()
+    }
 }

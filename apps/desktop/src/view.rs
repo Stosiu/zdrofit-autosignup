@@ -16,7 +16,8 @@ use crate::theme::{
     WARNING,
 };
 use crate::{
-    App, Job, JobPhase, LoginForm, Message, Page, Screen, Tone, UpdateState, VERSION, version_label,
+    App, CancelFlow, CancelPhase, Job, JobPhase, LoginForm, Message, Page, Screen, Tone,
+    UpdateState, VERSION, version_label,
 };
 
 const SIDEBAR_WIDTH: f32 = 248.0;
@@ -233,10 +234,18 @@ pub fn root(app: &App) -> Element<'_, Message> {
         Screen::Main => row![sidebar(app), main_content(app)].into(),
     };
 
-    let base = container(base)
+    let base: Element<'_, Message> = container(base)
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(theme::page);
+        .style(theme::page)
+        .into();
+
+    let base = match (&app.screen, &app.cancel) {
+        (Screen::Main, Some(flow)) if flow.phase != CancelPhase::Checking => {
+            stack![base, cancel_dialog(flow)].into()
+        }
+        _ => base,
+    };
 
     match &app.toast {
         Some(toast) => {
@@ -270,8 +279,89 @@ pub fn root(app: &App) -> Element<'_, Message> {
             ]
             .into()
         }
-        None => base.into(),
+        None => base,
     }
+}
+
+fn cancel_dialog(flow: &CancelFlow) -> Element<'_, Message> {
+    let activity = &flow.activity;
+    let when = schedule::parse_start_time(&activity.start_time)
+        .map(|s| s.format("%A %d %B, %H:%M").to_string())
+        .unwrap_or_else(|| activity.start_time.clone());
+    let place = [Some(when), activity.club.clone()]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("  ·  ");
+    let (warnings, busy) = match &flow.phase {
+        CancelPhase::Confirm(lines) => (lines.as_slice(), false),
+        _ => (&[][..], true),
+    };
+    let mut body = column![
+        text(format!("Cancel {}?", activity.name))
+            .size(20)
+            .font(INTER_BOLD),
+        muted(place).size(13),
+    ]
+    .spacing(6);
+    let rules: Element<'_, Message> = if warnings.is_empty() {
+        bullet(
+            Icon::CheckCircle,
+            ACCENT,
+            "Zdrofit reports no fee or limit for cancelling this class now.",
+        )
+    } else {
+        container(
+            warnings
+                .iter()
+                .fold(Column::new().spacing(6), |col, line| {
+                    col.push(text(line.clone()).size(13).color(WARNING))
+                })
+                .push(muted("Zdrofit sent these warnings for this cancellation.").size(12)),
+        )
+        .padding(12)
+        .width(Length::Fill)
+        .style(theme::banner(WARNING))
+        .into()
+    };
+    body = body.push(space::vertical().height(10)).push(rules).push(bullet(
+        Icon::Alert,
+        FAINT,
+        if activity.is_stand_by {
+            "You leave the waitlist. Zdrofit's cancellation rules apply."
+        } else {
+            "Your spot goes to the next person on the waitlist. Zdrofit's cancellation rules apply."
+        },
+    ));
+    let actions = row![
+        space::horizontal().width(Length::Fill),
+        button(text("Keep booking").size(13).font(INTER_SEMIBOLD))
+            .style(theme::secondary)
+            .padding(Padding::from([9, 16]))
+            .on_press_maybe((!busy).then_some(Message::KeepBooking)),
+        button(
+            text(if busy {
+                "Cancelling…"
+            } else {
+                "Cancel booking"
+            })
+            .size(13)
+            .font(INTER_SEMIBOLD)
+        )
+        .style(theme::danger)
+        .padding(Padding::from([9, 16]))
+        .on_press_maybe((!busy).then_some(Message::ConfirmCancel)),
+    ]
+    .spacing(8);
+    container(
+        container(column![body, space::vertical().height(8), actions].spacing(12))
+            .padding(24)
+            .max_width(480)
+            .style(theme::panel),
+    )
+    .center(Length::Fill)
+    .style(theme::scrim)
+    .into()
 }
 
 fn sidebar(app: &App) -> Element<'_, Message> {
@@ -730,7 +820,7 @@ fn class_row<'a>(app: &'a App, entry: &'a ClassEntry) -> Element<'a, Message> {
 
     let action: Element<'_, Message> = match (job, availability) {
         (Some(job), _) => {
-            button(container(text("Cancel").size(13).font(INTER_SEMIBOLD)).center_x(Length::Fill))
+            button(container(text("Stop").size(13).font(INTER_SEMIBOLD)).center_x(Length::Fill))
                 .style(theme::danger_ghost)
                 .on_press(Message::CancelJob(job.id))
                 .into()
@@ -998,7 +1088,7 @@ fn job_card<'a>(app: &'a App, job: &'a Job) -> Element<'a, Message> {
     .spacing(6);
     actions = if job.is_active() {
         actions.push(
-            button(text("Cancel").size(13).font(INTER_SEMIBOLD))
+            button(text("Stop").size(13).font(INTER_SEMIBOLD))
                 .style(theme::danger_ghost)
                 .padding(Padding::from([7, 12]))
                 .on_press(Message::CancelJob(job.id)),
@@ -1079,7 +1169,7 @@ fn date_block<'a>(day: NaiveDate, tone: Color) -> Element<'a, Message> {
     .into()
 }
 
-fn upcoming_card<'a>(activity: &'a MyActivity) -> Element<'a, Message> {
+fn upcoming_card<'a>(app: &'a App, activity: &'a MyActivity) -> Element<'a, Message> {
     let starts = schedule::parse_start_time(&activity.start_time);
     let ends = activity
         .end_time
@@ -1128,6 +1218,7 @@ fn upcoming_card<'a>(activity: &'a MyActivity) -> Element<'a, Message> {
             .spacing(4)
             .width(Length::Fill),
             badge,
+            cancel_button(app, activity),
         ]
         .spacing(16)
         .align_y(Alignment::Center),
@@ -1135,6 +1226,28 @@ fn upcoming_card<'a>(activity: &'a MyActivity) -> Element<'a, Message> {
     .padding(14)
     .style(theme::card)
     .into()
+}
+
+fn cancel_button<'a>(app: &'a App, activity: &'a MyActivity) -> Element<'a, Message> {
+    let checking = app
+        .cancel
+        .as_ref()
+        .is_some_and(|f| f.activity.id == activity.id && f.phase == CancelPhase::Checking);
+    let label = if checking {
+        "Checking…"
+    } else if activity.cancellable() {
+        "Cancel"
+    } else {
+        "Can't cancel"
+    };
+    button(text(label).size(13).font(INTER_SEMIBOLD))
+        .style(theme::danger_ghost)
+        .padding(Padding::from([7, 12]))
+        .on_press_maybe(
+            (activity.cancellable() && app.cancel.is_none())
+                .then_some(Message::CancelBooking(activity.id)),
+        )
+        .into()
 }
 
 fn bookings_page(app: &App) -> Element<'_, Message> {
@@ -1163,7 +1276,7 @@ fn bookings_page(app: &App) -> Element<'_, Message> {
         list = list.push(
             row![
                 icons::icon(Icon::Alert, 13.0, FAINT),
-                text("Scheduled bookings run only while this window is open and the computer is awake.")
+                text("Scheduled bookings run while the app is open and the computer is awake. Close the app and they continue the next time you open this account.")
                     .size(12)
                     .color(FAINT)
             ]
@@ -1187,7 +1300,7 @@ fn bookings_page(app: &App) -> Element<'_, Message> {
         });
     } else {
         for activity in &app.upcoming {
-            list = list.push(upcoming_card(activity));
+            list = list.push(upcoming_card(app, activity));
         }
     }
 
@@ -1317,7 +1430,7 @@ fn job_page<'a>(app: &'a App, job: &'a Job) -> Element<'a, Message> {
     };
 
     let action: Element<'_, Message> = if job.is_active() {
-        button(text("Cancel this booking").size(14).font(INTER_SEMIBOLD))
+        button(text("Stop this booking").size(14).font(INTER_SEMIBOLD))
             .style(theme::danger_ghost)
             .padding(Padding::from([10, 18]))
             .on_press(Message::CancelJob(job.id))

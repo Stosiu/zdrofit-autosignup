@@ -34,7 +34,8 @@ def activity(c):
     st = datetime.datetime.fromisoformat(c["StartTime"])
     return {"Id": c["Id"], "Type": "GroupClass", "Name": c["Name"], "StartTime": c["StartTime"],
             "EndTime": fmt(st + datetime.timedelta(minutes=55)), "Club": "Zdrofit Mock Club", "Zone": c["_zone"],
-            "TrainerDisplayName": c["Trainer"], "IsStandBy": c["Id"] == 3, "StandByQueueNumber": 2 if c["Id"] == 3 else None}
+            "TrainerDisplayName": c["Trainer"], "IsStandBy": c["Id"] == 3, "StandByQueueNumber": 2 if c["Id"] == 3 else None,
+            "CanCancel": True, "Users": [{"Id": 1}]}
 
 PORT = int(os.environ.get("MOCK_PORT", "8787"))
 UPDATE_DIR = os.environ.get("MOCK_UPDATE_DIR")
@@ -84,6 +85,15 @@ class H(BaseHTTPRequestHandler):
                     item["Users"] = [{"Id": 1, "IsCurrentUser": True}]
                 by_zone.setdefault(c["_zone"], []).append(item)
             return self.send(200, {"CalendarData": [{"ZoneName": z, "ClassesPerHour": [{"Hour": "x", "ClassesPerDay": [items]}]} for z, items in by_zone.items()]})
+        if self.path.endswith("/SummarizeBookingCancellation"):
+            cid = json.loads(raw or b"{}").get("timeTableEventId")
+            c = next((c for c in CLASSES if c["Id"] == cid), None)
+            late = c is not None and datetime.datetime.fromisoformat(c["StartTime"]).replace(tzinfo=W) - datetime.datetime.now(W) < datetime.timedelta(hours=12)
+            warnings = [{"Text": "Late cancellation", "Description": "This class starts in less than 12 hours.", "AdditionalDescription": None}] if late else []
+            return self.send(200, {"HasWarnings": bool(warnings), "Warnings": warnings})
+        if self.path.endswith("/CancelBooking"):
+            booked.discard(json.loads(raw or b"{}").get("classId"))
+            return self.send(200, {})
         if self.path.endswith("/BookClass"):
             cid = json.loads(raw or b"{}").get("classId")
             attempts[cid] = attempts.get(cid, 0) + 1

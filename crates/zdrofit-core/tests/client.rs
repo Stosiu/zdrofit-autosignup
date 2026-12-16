@@ -225,3 +225,40 @@ async fn immediate_booking_relogs_once_on_401() {
         BookingOutcome::Booked { attempts: 1, .. }
     ));
 }
+
+#[tokio::test]
+async fn cancellation_reads_warnings_then_cancels_and_surfaces_refusals() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/Classes/ClassCalendar/SummarizeBookingCancellation"))
+        .and(body_json(json!({"timeTableEventId": 7, "userId": 3})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "HasWarnings": true,
+            "Warnings": [{"Text": "Late cancellation", "Description": "A fee applies.", "AdditionalDescription": null}]
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/Classes/ClassCalendar/CancelBooking"))
+        .and(body_json(json!({"classId": 7, "userId": 3})))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/Classes/ClassCalendar/CancelBooking"))
+        .and(body_json(json!({"classId": 8, "userId": 3})))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "Errors": [{"Message": "Cancellation is no longer possible", "Code": "CannotCancel"}]
+        })))
+        .mount(&server)
+        .await;
+
+    let client = ZdrofitClient::new(&server.uri());
+    let summary = client.cancellation_summary(7, 3).await.unwrap();
+    assert!(summary.has_warnings);
+    assert_eq!(summary.lines(), vec!["Late cancellation", "A fee applies."]);
+    client.cancel_booking(7, 3).await.unwrap();
+    let refused = client.cancel_booking(8, 3).await.unwrap_err();
+    assert_eq!(refused.to_string(), "Cancellation is no longer possible");
+}

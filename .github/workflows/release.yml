@@ -14,6 +14,9 @@ concurrency:
 permissions:
   contents: write
 
+env:
+  VERSION: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v0.0.0-dev' }}
+
 jobs:
   macos:
     runs-on: macos-latest
@@ -28,8 +31,6 @@ jobs:
         run: cargo build --release --locked --target aarch64-apple-darwin -p zdrofit-desktop
 
       - name: Bundle and sign
-        env:
-          VERSION: ${{ github.ref_name }}
         run: |
           scripts/bundle-macos.sh target/aarch64-apple-darwin/release/zdrofit "$VERSION" dist/mac
           cp target/aarch64-apple-darwin/release/zdrofit dist/mac/zdrofit-mac
@@ -41,7 +42,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         with:
           name: macos
-          path: dist/zdrofit-mac-${{ github.ref_name }}.zip
+          path: dist/zdrofit-mac-${{ env.VERSION }}.zip
 
   windows:
     runs-on: windows-latest
@@ -55,13 +56,13 @@ jobs:
 
       - name: Rename
         shell: bash
-        run: mkdir -p dist && cp target/release/zdrofit.exe "dist/zdrofit-${{ github.ref_name }}.exe"
+        run: mkdir -p dist && cp target/release/zdrofit.exe "dist/zdrofit-${{ env.VERSION }}.exe"
 
       - uses: actions/upload-artifact@v7
         if: startsWith(github.ref, 'refs/tags/')
         with:
           name: windows
-          path: dist/zdrofit-${{ github.ref_name }}.exe
+          path: dist/zdrofit-${{ env.VERSION }}.exe
 
   linux:
     runs-on: ubuntu-22.04
@@ -74,8 +75,6 @@ jobs:
         run: cargo build --release --locked -p zdrofit-desktop
 
       - name: Package
-        env:
-          VERSION: ${{ github.ref_name }}
         run: |
           mkdir -p dist/linux
           cp target/release/zdrofit dist/linux/zdrofit
@@ -85,7 +84,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         with:
           name: linux
-          path: dist/zdrofit-linux-${{ github.ref_name }}.tar.gz
+          path: dist/zdrofit-linux-${{ env.VERSION }}.tar.gz
 
   publish:
     if: startsWith(github.ref, 'refs/tags/')
@@ -111,7 +110,6 @@ jobs:
       - name: Upload to BunnyCDN
         env:
           BUNNY_PASSWORD: ${{ secrets.BUNNYCDN_STORAGE_PASSWORD }}
-          VERSION: ${{ github.ref_name }}
         run: |
           CDN_BASE="https://storage.bunnycdn.com/digital-bunch-website/zdrofit-autosignup"
           upload() {
@@ -133,7 +131,6 @@ jobs:
       - name: Upload latest.json
         env:
           BUNNY_PASSWORD: ${{ secrets.BUNNYCDN_STORAGE_PASSWORD }}
-          VERSION: ${{ github.ref_name }}
         run: |
           CDN_BASE="https://storage.bunnycdn.com/digital-bunch-website/zdrofit-autosignup"
           CDN_PUBLIC="https://cdn.stosiu.dev/zdrofit-autosignup"

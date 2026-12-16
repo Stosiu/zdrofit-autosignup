@@ -324,6 +324,25 @@ pub fn tab(selected: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     }
 }
 
+pub fn pill(selected: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |_, status| {
+        let (background, edge) = match (selected, status) {
+            (true, _) => (alpha(ACCENT, 0.14), alpha(ACCENT, 0.55)),
+            (false, button::Status::Hovered | button::Status::Pressed) => {
+                (SURFACE_HOVER, BORDER_STRONG)
+            }
+            _ => (SURFACE, BORDER),
+        };
+        button::Style {
+            background: Some(Background::Color(background)),
+            text_color: if selected { ACCENT } else { TEXT },
+            border: border(edge, 999.0),
+            shadow: Shadow::default(),
+            snap: true,
+        }
+    }
+}
+
 pub fn list_row(selected: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_, status| {
         let (background, edge) = match (selected, status) {

@@ -1,19 +1,20 @@
 use chrono::{DateTime, NaiveDate, TimeDelta, TimeZone, Utc};
 use chrono_tz::Europe::Warsaw;
 use iced::widget::{
-    Column, button, center, checkbox, column, container, progress_bar, row, rule, scrollable,
-    space, stack, text, text_input,
+    Column, button, center, checkbox, column, container, progress_bar, rich_text, row, scrollable,
+    space, span, stack, text, text_input,
 };
-use iced::{Alignment, Color, Element, Length, Padding};
+use iced::{Alignment, Color, Element, Font, Length, Padding};
 use zdrofit_core::booking::BookingOutcome;
 use zdrofit_core::schedule::{self, Availability, ClassEntry, format_countdown};
+use zdrofit_core::search::Query;
 use zdrofit_core::session::{SessionState, session_state, state_from_expiry};
 use zdrofit_core::types::{Club, MyActivity};
 
 use crate::icons::{self, Icon};
 use crate::theme::{
-    self, ACCENT, BORDER, DANGER, FAINT, INFO, INTER_BOLD, INTER_SEMIBOLD, MUTED, TEXT, VIOLET,
-    WARNING,
+    self, ACCENT, BORDER, DANGER, FAINT, INFO, INTER, INTER_BOLD, INTER_SEMIBOLD, MUTED, TEXT,
+    VIOLET, WARNING,
 };
 use crate::{
     App, CancelCheck, CancelFlow, CancelPhase, Cancelled, Job, JobPhase, LoginForm, Message, Page,
@@ -187,15 +188,6 @@ fn scroll<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> 
     }))
     .height(Length::Fill)
     .into()
-}
-
-fn divider<'a>() -> Element<'a, Message> {
-    rule::horizontal(1)
-        .style(|t| rule::Style {
-            color: BORDER,
-            ..rule::default(t)
-        })
-        .into()
 }
 
 pub fn root(app: &App) -> Element<'_, Message> {
@@ -464,13 +456,30 @@ fn sidebar(app: &App) -> Element<'_, Message> {
         );
     }
 
+    let version = if app.checking_update {
+        "Checking for updates…".to_string()
+    } else {
+        version_label()
+    };
     items = items.push(
-        container(text(version_label()).size(11).color(FAINT))
-            .center_x(Length::Fill)
-            .padding(Padding {
-                top: 8.0,
-                ..Padding::ZERO
-            }),
+        container(
+            button(
+                row![
+                    icons::icon(Icon::Refresh, 11.0, FAINT),
+                    text(version).size(11).color(FAINT)
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            )
+            .style(theme::ghost)
+            .padding(Padding::from([4, 8]))
+            .on_press(Message::CheckForUpdateNow),
+        )
+        .center_x(Length::Fill)
+        .padding(Padding {
+            top: 4.0,
+            ..Padding::ZERO
+        }),
     );
 
     container(items)
@@ -853,7 +862,7 @@ fn class_row<'a>(app: &'a App, entry: &'a ClassEntry) -> Element<'a, Message> {
         .into(),
         _ => space::horizontal().into(),
     };
-    let action = container(action).width(132).center_y(Length::Shrink);
+    let action = container(action).width(132).center_y(Length::Fill);
 
     let ends = entry
         .ends_at()
@@ -912,20 +921,104 @@ fn color_on_violet() -> Color {
     iced::color!(0x14092e)
 }
 
+fn highlighted<'a>(
+    query: &Query,
+    value: &str,
+    size: f32,
+    font: Font,
+    color: Color,
+) -> Element<'a, Message> {
+    let spans: Vec<text::Span<'a, (), Font>> = query
+        .highlight(value)
+        .into_iter()
+        .map(|(part, hit)| {
+            if hit {
+                span(part)
+                    .font(INTER_BOLD)
+                    .color(ACCENT)
+                    .background(theme::alpha(ACCENT, 0.16))
+                    .border(iced::border::rounded(3))
+            } else {
+                span(part).font(font).color(color)
+            }
+        })
+        .collect();
+    rich_text(spans).size(size).into()
+}
+
+fn city_name(club: &Club) -> &str {
+    club.city
+        .as_ref()
+        .map(|c| c.name.as_str())
+        .unwrap_or_default()
+}
+
+fn city_filter(app: &App) -> Option<Element<'_, Message>> {
+    let mut cities: Vec<(&str, usize)> = Vec::new();
+    for club in &app.clubs {
+        let name = city_name(club);
+        if name.is_empty() {
+            continue;
+        }
+        match cities.iter_mut().find(|(c, _)| *c == name) {
+            Some((_, count)) => *count += 1,
+            None => cities.push((name, 1)),
+        }
+    }
+    if cities.len() < 2 {
+        return None;
+    }
+    cities.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+    let pill = |label: String, count: usize, selected: bool, message: Message| {
+        button(
+            row![
+                text(label).size(13).font(INTER_SEMIBOLD),
+                text(count.to_string())
+                    .size(11)
+                    .color(if selected { ACCENT } else { FAINT }),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        )
+        .style(theme::pill(selected))
+        .padding(Padding::from([6, 12]))
+        .on_press(message)
+    };
+    let mut chips = row![pill(
+        "All cities".into(),
+        app.clubs.len(),
+        app.club_city.is_none(),
+        Message::ClubCity(None)
+    )]
+    .spacing(6);
+    for (city, count) in cities {
+        let selected = app.club_city.as_deref() == Some(city);
+        chips = chips.push(pill(
+            city.to_string(),
+            count,
+            selected,
+            Message::ClubCity((!selected).then(|| city.to_string())),
+        ));
+    }
+    Some(chips.wrap().vertical_spacing(6).into())
+}
+
 fn clubs_page(app: &App) -> Element<'_, Message> {
     let favorites = app
         .current
         .as_ref()
         .map(|a| a.favorite_club_ids.as_slice())
         .unwrap_or_default();
-    let query = app.club_query.to_lowercase();
+    let query = Query::new(&app.club_query);
     let matches = |club: &&Club| {
-        query.is_empty()
-            || club.full_name.to_lowercase().contains(&query)
-            || club
-                .city
-                .as_ref()
-                .is_some_and(|c| c.name.to_lowercase().contains(&query))
+        app.club_city
+            .as_deref()
+            .is_none_or(|city| city_name(club) == city)
+            && query.matches(&[
+                &club.full_name,
+                club.address.as_deref().unwrap_or_default(),
+                city_name(club),
+            ])
     };
     let favorite_clubs: Vec<&Club> = app
         .clubs
@@ -943,34 +1036,38 @@ fn clubs_page(app: &App) -> Element<'_, Message> {
 
     let club_row = |club: &Club| -> Element<'_, Message> {
         let favorite = favorites.contains(&club.id);
+        let tone = if selected == Some(club.id) {
+            ACCENT
+        } else {
+            MUTED
+        };
         let mut content = row![
-            container(icons::icon(
-                Icon::Pin,
-                16.0,
-                if selected == Some(club.id) {
-                    ACCENT
-                } else {
-                    MUTED
-                }
-            ))
-            .center_x(36)
-            .center_y(36)
-            .style(theme::avatar(if selected == Some(club.id) {
-                ACCENT
-            } else {
-                MUTED
-            })),
+            container(icons::icon(Icon::Pin, 16.0, tone))
+                .center_x(36)
+                .center_y(36)
+                .style(theme::avatar(tone)),
             column![
-                text(club.full_name.clone()).size(14).font(INTER_SEMIBOLD),
-                muted(club.address.clone().unwrap_or_default()).size(12),
+                highlighted(&query, &club.full_name, 14.0, INTER_SEMIBOLD, TEXT),
+                highlighted(
+                    &query,
+                    club.address.as_deref().unwrap_or_default(),
+                    12.0,
+                    INTER,
+                    MUTED
+                ),
             ]
             .spacing(3)
             .width(Length::Fill),
         ]
         .spacing(14)
         .align_y(Alignment::Center);
-        if let Some(city) = &club.city {
-            content = content.push(chip(city.name.clone(), MUTED, None));
+        let city = city_name(club);
+        if !city.is_empty() {
+            content = content.push(
+                container(highlighted(&query, city, 12.0, INTER_SEMIBOLD, MUTED))
+                    .padding(Padding::from([4, 10]))
+                    .style(theme::chip(MUTED)),
+            );
         }
         row![
             button(content)
@@ -1007,7 +1104,7 @@ fn clubs_page(app: &App) -> Element<'_, Message> {
         empty_state(
             Icon::Search,
             "No clubs found",
-            "Try a club name, street or city.",
+            "Try part of a club name, street or city, or pick another city.",
             None,
         )
     } else {
@@ -1020,7 +1117,12 @@ fn clubs_page(app: &App) -> Element<'_, Message> {
             list = list.push(space::vertical().height(12));
         }
         if !other_clubs.is_empty() {
-            list = list.push(section_label("All clubs", other_clubs.len()));
+            let label = if query.is_empty() && app.club_city.is_none() {
+                "All clubs"
+            } else {
+                "Matching clubs"
+            };
+            list = list.push(section_label(label, other_clubs.len()));
             for club in other_clubs {
                 list = list.push(club_row(club));
             }
@@ -1028,18 +1130,23 @@ fn clubs_page(app: &App) -> Element<'_, Message> {
         scroll(list)
     };
 
+    let mut filters = column![search_box(
+        "Search by name, street or city, e.g. \"mokotow\" or \"galeria\"",
+        &app.club_query,
+        Message::ClubQuery
+    )]
+    .spacing(12);
+    if let Some(cities) = city_filter(app) {
+        filters = filters.push(cities);
+    }
+
     column![
         page_header(
             "Clubs",
             "Pick a club to see its schedule. Star the ones you go to, they open first.",
             vec![]
         ),
-        container(search_box(
-            "Search by name, street or city",
-            &app.club_query,
-            Message::ClubQuery
-        ))
-        .padding(Padding {
+        container(filters).padding(Padding {
             right: 16.0,
             ..Padding::ZERO
         }),
@@ -1378,8 +1485,279 @@ fn bookings_page(app: &App) -> Element<'_, Message> {
     column![header, scroll(list)].spacing(22).into()
 }
 
-fn job_page<'a>(app: &'a App, job: &'a Job) -> Element<'a, Message> {
+#[derive(Clone, Copy, PartialEq)]
+enum Step {
+    Done,
+    Active,
+    Pending,
+    Failed,
+}
+
+fn step<'a>(glyph: Icon, label: &str, detail: String, state: Step) -> Element<'a, Message> {
+    let (tone, glyph) = match state {
+        Step::Done => (ACCENT, Icon::Check),
+        Step::Active => (VIOLET, glyph),
+        Step::Pending => (FAINT, glyph),
+        Step::Failed => (DANGER, Icon::Close),
+    };
+    row![
+        container(icons::icon(glyph, 16.0, tone))
+            .center_x(34)
+            .center_y(34)
+            .style(theme::avatar(tone)),
+        column![
+            text(label.to_string())
+                .size(13)
+                .font(INTER_SEMIBOLD)
+                .color(if state == Step::Pending { MUTED } else { TEXT }),
+            text(detail).size(11).color(MUTED),
+        ]
+        .spacing(1),
+    ]
+    .spacing(10)
+    .align_y(Alignment::Center)
+    .into()
+}
+
+fn connector<'a>(done: bool) -> Element<'a, Message> {
+    container(space::horizontal())
+        .width(Length::Fill)
+        .height(2)
+        .style(theme::accent_bar(if done { ACCENT } else { BORDER }))
+        .into()
+}
+
+fn job_steps<'a>(job: &Job, now: DateTime<Utc>) -> Element<'a, Message> {
+    use Step::*;
+    let scheduled_at = job.log.first().map(|l| l.at).unwrap_or(now);
+    let opens = job
+        .opens_at
+        .map(|at| local(&at).format("%a %d %b, %H:%M").to_string())
+        .unwrap_or_else(|| "Already open".into());
+    let (states, result) = match (job.phase, &job.outcome) {
+        (JobPhase::Waiting, _) => ([Done, Active, Pending, Pending], "Waiting"),
+        (JobPhase::Booking | JobPhase::RapidFire, _) => ([Done, Done, Active, Pending], "Waiting"),
+        (JobPhase::Done, Some(BookingOutcome::Booked { .. })) => {
+            ([Done, Done, Done, Done], "Spot taken")
+        }
+        (JobPhase::Done, Some(BookingOutcome::AlreadyBooked)) => {
+            ([Done, Done, Done, Done], "Already on the list")
+        }
+        (JobPhase::Done, Some(_)) => ([Done, Done, Done, Failed], "Not booked"),
+        (JobPhase::Done, None) => ([Done, Failed, Pending, Pending], "Stopped"),
+    };
+    let booking = match job.phase {
+        JobPhase::RapidFire => format!("Attempt {}", job.attempts.max(1)),
+        _ if job.attempts > 0 => format!("{} attempts", job.attempts),
+        _ => "About twice a second".into(),
+    };
+    container(
+        row![
+            step(
+                Icon::Calendar,
+                "Scheduled",
+                local(&scheduled_at).format("%d %b, %H:%M").to_string(),
+                states[0]
+            ),
+            connector(states[1] == Done),
+            step(Icon::Clock, "Registration opens", opens, states[1]),
+            connector(states[2] == Done),
+            step(Icon::Bolt, "Booking", booking, states[2]),
+            connector(states[3] == Done),
+            step(Icon::Ticket, "Booked", result.to_string(), states[3]),
+        ]
+        .spacing(12)
+        .align_y(Alignment::Center),
+    )
+    .padding(Padding::from([16, 20]))
+    .width(Length::Fill)
+    .style(theme::panel)
+    .into()
+}
+
+fn detail_row<'a>(
+    glyph: Icon,
+    label: &str,
+    value: String,
+    extra: Option<String>,
+) -> Element<'a, Message> {
+    let mut values = column![text(value).size(14).font(INTER_SEMIBOLD)].spacing(2);
+    if let Some(extra) = extra.filter(|e| !e.is_empty()) {
+        values = values.push(muted(extra).size(12));
+    }
+    row![
+        container(icons::icon(glyph, 15.0, MUTED))
+            .center_x(30)
+            .center_y(30)
+            .style(theme::avatar(MUTED)),
+        column![
+            text(label.to_uppercase())
+                .size(10)
+                .font(INTER_SEMIBOLD)
+                .color(FAINT),
+            values
+        ]
+        .spacing(2),
+    ]
+    .spacing(12)
+    .align_y(Alignment::Center)
+    .into()
+}
+
+fn job_details<'a>(job: &'a Job) -> Element<'a, Message> {
     let starts = local(&job.class.starts_at);
+    let time = match job.class.duration() {
+        Some(duration) => format!(
+            "{}–{} · {}",
+            starts.format("%H:%M"),
+            (starts + duration).format("%H:%M"),
+            format_minutes(duration)
+        ),
+        None => starts.format("%H:%M").to_string(),
+    };
+    let mut details = column![
+        detail_row(
+            Icon::Calendar,
+            "When",
+            starts.format("%A %d %B").to_string(),
+            Some(time)
+        ),
+        detail_row(
+            Icon::Pin,
+            "Club",
+            job.club.full_name.clone(),
+            Some(club_location(&job.club))
+        ),
+    ]
+    .spacing(16);
+    if let Some(trainer) = &job.class.item.trainer {
+        details = details.push(detail_row(Icon::User, "Trainer", trainer.clone(), None));
+    }
+    if let Some(zone) = &job.class.zone {
+        details = details.push(detail_row(Icon::Ticket, "Room", zone_name(zone), None));
+    }
+    details = details.push(detail_row(
+        Icon::Shield,
+        "Account",
+        job.account.clone(),
+        Some(job.email.clone()),
+    ));
+    container(details)
+        .padding(20)
+        .width(Length::FillPortion(2))
+        .style(theme::panel)
+        .into()
+}
+
+fn job_header<'a>(job: &'a Job, tone: Color, label: &str) -> Element<'a, Message> {
+    let starts = local(&job.class.starts_at);
+    let glyph = if job.is_active() {
+        Icon::Clock
+    } else {
+        tone_glyph(tone)
+    };
+    container(
+        row![
+            date_block(starts.date_naive(), tone),
+            column![
+                text(job.class.item.name.clone()).size(26).font(INTER_BOLD),
+                muted(format!(
+                    "{} at {} · {}",
+                    starts.format("%A"),
+                    starts.format("%H:%M"),
+                    job.club.full_name
+                ))
+                .size(14),
+            ]
+            .spacing(4)
+            .width(Length::Fill),
+            chip(label.to_string(), tone, Some(glyph)),
+        ]
+        .spacing(18)
+        .align_y(Alignment::Center),
+    )
+    .padding(20)
+    .width(Length::Fill)
+    .style(theme::card_tinted(tone))
+    .into()
+}
+
+fn job_log<'a>(job: &'a Job) -> Element<'a, Message> {
+    let count = job.log.len();
+    let entries = job
+        .log
+        .iter()
+        .rev()
+        .enumerate()
+        .fold(Column::new(), |log, (index, line)| {
+            let tone = match line.tone {
+                Tone::Info if index == 0 => VIOLET,
+                Tone::Info => MUTED,
+                other => tone_color(other),
+            };
+            let mut rail = column![
+                container(space::horizontal())
+                    .width(10)
+                    .height(10)
+                    .style(theme::avatar(tone))
+            ]
+            .align_x(Alignment::Center)
+            .width(14)
+            .padding(Padding {
+                top: 4.0,
+                ..Padding::ZERO
+            });
+            if index + 1 < count {
+                rail = rail.push(
+                    container(space::vertical())
+                        .width(2)
+                        .height(Length::Fill)
+                        .style(theme::accent_bar(BORDER)),
+                );
+            }
+            log.push(
+                row![
+                    rail,
+                    column![
+                        text(line.text.clone()).size(13).color(match line.tone {
+                            Tone::Info => TEXT,
+                            other => tone_color(other),
+                        }),
+                        text(local(&line.at).format("%d %b, %H:%M:%S").to_string())
+                            .size(11)
+                            .color(FAINT),
+                    ]
+                    .spacing(2)
+                    .padding(Padding {
+                        bottom: 14.0,
+                        ..Padding::ZERO
+                    }),
+                ]
+                .spacing(12),
+            )
+        });
+    container(entries)
+        .padding(Padding {
+            top: 18.0,
+            bottom: 4.0,
+            left: 18.0,
+            right: 18.0,
+        })
+        .width(Length::Fill)
+        .style(theme::panel)
+        .into()
+}
+
+fn job_page<'a>(app: &'a App, job: &'a Job) -> Element<'a, Message> {
+    let (_, tone) = job_status(job, app.now);
+    let label = match (job.phase, &job.outcome) {
+        (JobPhase::Waiting, _) => "Waiting",
+        (JobPhase::Booking | JobPhase::RapidFire, _) => "Booking now",
+        (JobPhase::Done, Some(BookingOutcome::Booked { .. })) => "Booked",
+        (JobPhase::Done, Some(BookingOutcome::AlreadyBooked)) => "Already booked",
+        (JobPhase::Done, Some(_)) => "Not booked",
+        (JobPhase::Done, None) => "Stopped",
+    };
     let back = button(
         row![
             icons::icon(Icon::Back, 14.0, MUTED),
@@ -1392,52 +1770,42 @@ fn job_page<'a>(app: &'a App, job: &'a Job) -> Element<'a, Message> {
     .padding(Padding::from([6, 10]))
     .on_press(Message::Navigate(Page::Bookings));
 
-    let summary = column![
-        text(job.class.item.name.clone()).size(26).font(INTER_BOLD),
-        muted(
-            [
-                Some(starts.format("%A %d %B, %H:%M").to_string()),
-                Some(job.club.full_name.clone()),
-                job.class.item.trainer.clone(),
-                Some(format!("as {}", job.account)),
-            ]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join("  ·  ")
-        )
-        .size(14),
-    ]
-    .spacing(6);
-
     let status: Element<'_, Message> = match (job.phase, &job.outcome) {
         (JobPhase::Waiting, _) => {
             let opens_at = job.opens_at.unwrap_or(app.now);
+            let scheduled_at = job.log.first().map(|l| l.at).unwrap_or(app.now);
+            let total = (opens_at - scheduled_at).num_seconds().max(1) as f32;
+            let waited = (app.now - scheduled_at)
+                .num_seconds()
+                .clamp(0, total as i64) as f32;
             column![
                 muted("Registration opens in"),
-                text(format_countdown(opens_at - app.now)).size(56).font(INTER_BOLD).color(VIOLET),
-                muted(format!("{} · 48 h before the class", local(&opens_at).format("%A %d %B at %H:%M:%S"))),
-                space::vertical().height(6),
-                row![
-                    icons::icon(Icon::Alert, 15.0, WARNING),
-                    text("Keep this window open and the computer awake. The session is renewed a minute before registration opens.")
-                        .size(13)
-                        .color(WARNING),
-                ]
-                .spacing(8)
-                .align_y(Alignment::Center),
+                text(format_countdown(opens_at - app.now))
+                    .size(52)
+                    .font(INTER_BOLD)
+                    .color(VIOLET),
+                muted(format!(
+                    "{} · 48 h before the class",
+                    local(&opens_at).format("%A %d %B at %H:%M:%S")
+                )),
+                space::vertical().height(10),
+                progress_bar(0.0..=total, waited)
+                    .girth(6)
+                    .style(theme::capacity(VIOLET)),
             ]
             .spacing(4)
             .align_x(Alignment::Center)
             .into()
         }
-        (JobPhase::Booking, _) => text("Booking…")
-            .size(40)
-            .font(INTER_BOLD)
-            .color(VIOLET)
-            .into(),
-        (JobPhase::RapidFire, _) => column![
+        (JobPhase::Booking, _) => column![
             muted("Registration is open"),
+            text("Booking…").size(44).font(INTER_BOLD).color(VIOLET),
+        ]
+        .spacing(4)
+        .align_x(Alignment::Center)
+        .into(),
+        (JobPhase::RapidFire, _) => column![
+            muted("Registration is open, trying for a spot"),
             text(format!("Attempt {}", job.attempts.max(1)))
                 .size(48)
                 .font(INTER_BOLD)
@@ -1447,24 +1815,36 @@ fn job_page<'a>(app: &'a App, job: &'a Job) -> Element<'a, Message> {
         .align_x(Alignment::Center)
         .into(),
         (JobPhase::Done, Some(BookingOutcome::Booked { attempts, elapsed })) => column![
-            icons::icon(Icon::CheckCircle, 56.0, ACCENT),
-            text("Booked!").size(40).font(INTER_BOLD).color(ACCENT),
+            container(icons::icon(Icon::Check, 30.0, ACCENT))
+                .center_x(64)
+                .center_y(64)
+                .style(theme::avatar(ACCENT)),
+            text("You're booked")
+                .size(32)
+                .font(INTER_BOLD)
+                .color(ACCENT),
             muted(if *attempts == 1 {
                 format!(
                     "Got a spot on the first try, {:.1} s after registration opened.",
                     elapsed.as_secs_f32()
                 )
             } else {
-                format!("Got a spot on attempt {attempts}.")
+                format!(
+                    "Got a spot on attempt {attempts}, {:.1} s after registration opened.",
+                    elapsed.as_secs_f32()
+                )
             }),
         ]
-        .spacing(6)
+        .spacing(8)
         .align_x(Alignment::Center)
         .into(),
         (JobPhase::Done, Some(BookingOutcome::AlreadyBooked)) => column![
-            icons::icon(Icon::CheckCircle, 48.0, INFO),
-            text("You were already booked on this class")
-                .size(24)
+            container(icons::icon(Icon::Check, 30.0, INFO))
+                .center_x(64)
+                .center_y(64)
+                .style(theme::avatar(INFO)),
+            text("You were already booked")
+                .size(28)
                 .font(INTER_BOLD)
                 .color(INFO),
         ]
@@ -1473,13 +1853,16 @@ fn job_page<'a>(app: &'a App, job: &'a Job) -> Element<'a, Message> {
         .into(),
         (JobPhase::Done, Some(BookingOutcome::TimedOut { attempts, errors })) => {
             let mut summary = column![
-                icons::icon(Icon::Alert, 48.0, DANGER),
+                container(icons::icon(Icon::Alert, 30.0, DANGER))
+                    .center_x(64)
+                    .center_y(64)
+                    .style(theme::avatar(DANGER)),
                 text(format!("No luck after {attempts} attempts"))
-                    .size(24)
+                    .size(28)
                     .font(INTER_BOLD)
                     .color(DANGER)
             ]
-            .spacing(6)
+            .spacing(8)
             .align_x(Alignment::Center);
             for (error, count) in errors {
                 summary = summary.push(muted(format!("{count}× {error}")));
@@ -1487,17 +1870,30 @@ fn job_page<'a>(app: &'a App, job: &'a Job) -> Element<'a, Message> {
             summary.into()
         }
         (JobPhase::Done, Some(BookingOutcome::Failed(error))) => column![
-            icons::icon(Icon::Alert, 48.0, DANGER),
+            container(icons::icon(Icon::Alert, 30.0, DANGER))
+                .center_x(64)
+                .center_y(64)
+                .style(theme::avatar(DANGER)),
             text("Booking failed")
-                .size(24)
+                .size(28)
                 .font(INTER_BOLD)
                 .color(DANGER),
-            text(error.clone()).size(14),
+            muted(error.clone()).size(14),
         ]
-        .spacing(6)
+        .spacing(8)
         .align_x(Alignment::Center)
         .into(),
-        (JobPhase::Done, None) => space::horizontal().into(),
+        (JobPhase::Done, None) => column![
+            container(icons::icon(Icon::Close, 26.0, MUTED))
+                .center_x(64)
+                .center_y(64)
+                .style(theme::avatar(MUTED)),
+            text("Stopped").size(28).font(INTER_BOLD),
+            muted("This booking was stopped before it finished."),
+        ]
+        .spacing(8)
+        .align_x(Alignment::Center)
+        .into(),
     };
 
     let action: Element<'_, Message> = if job.is_active() {
@@ -1521,47 +1917,45 @@ fn job_page<'a>(app: &'a App, job: &'a Job) -> Element<'a, Message> {
         .into()
     };
 
-    let log = job
-        .log
-        .iter()
-        .rev()
-        .fold(Column::new().spacing(8), |log, line| {
-            log.push(
+    let mut status_card = column![
+        container(status)
+            .center_x(Length::Fill)
+            .padding(Padding::from([12, 0])),
+    ]
+    .spacing(16);
+    if job.is_active() {
+        status_card = status_card.push(
+            container(
                 row![
-                    text(local(&line.at).format("%H:%M:%S").to_string())
+                    icons::icon(Icon::Alert, 15.0, WARNING),
+                    text("Keep this window open and the computer awake. The session is renewed a minute before registration opens.")
                         .size(12)
-                        .color(FAINT)
-                        .width(64),
-                    text(line.text.clone()).size(13).color(match line.tone {
-                        Tone::Info => TEXT,
-                        other => tone_color(other),
-                    }),
+                        .color(WARNING),
                 ]
-                .spacing(10),
+                .spacing(10)
+                .align_y(Alignment::Center),
             )
-        });
+            .padding(Padding::from([10, 14]))
+            .width(Length::Fill)
+            .style(theme::banner(WARNING)),
+        );
+    }
+    status_card = status_card.push(container(action).center_x(Length::Fill));
 
     let content = column![
         back,
-        container(
-            column![
-                summary,
-                divider(),
-                container(status)
-                    .center_x(Length::Fill)
-                    .padding(Padding::from([16, 0])),
-                container(action).center_x(Length::Fill),
-            ]
-            .spacing(20)
-        )
-        .padding(28)
-        .width(Length::Fill)
-        .style(theme::card),
+        job_header(job, tone, label),
+        job_steps(job, app.now),
+        row![
+            container(status_card)
+                .padding(24)
+                .width(Length::FillPortion(3))
+                .style(theme::card),
+            job_details(job),
+        ]
+        .spacing(14),
         text("ACTIVITY").size(12).font(INTER_SEMIBOLD).color(MUTED),
-        container(log)
-            .padding(16)
-            .width(Length::Fill)
-            .style(theme::panel),
+        job_log(job),
     ]
     .spacing(14);
 

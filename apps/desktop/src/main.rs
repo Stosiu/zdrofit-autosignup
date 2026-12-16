@@ -77,6 +77,7 @@ pub struct App {
     clubs: Vec<Club>,
     clubs_loading: bool,
     club_query: String,
+    club_city: Option<String>,
     club: Option<Club>,
     classes: Vec<ClassEntry>,
     classes_loading: bool,
@@ -90,6 +91,7 @@ pub struct App {
     next_job_id: u64,
     toast: Option<Toast>,
     update: UpdateState,
+    checking_update: bool,
     about_open: bool,
     now: DateTime<Utc>,
 }
@@ -220,7 +222,9 @@ pub enum Message {
     Tick,
     Booted(Boot),
     CheckForUpdate,
+    CheckForUpdateNow,
     UpdateChecked(Option<Update>),
+    ManualUpdateChecked(Result<Option<Update>, String>),
     UpdateInstalled(Update, Result<Relaunch, String>),
     RestartToUpdate,
     ShowAbout(bool),
@@ -240,6 +244,7 @@ pub enum Message {
     Navigate(Page),
     ClubsLoaded(Result<Vec<Club>, String>),
     ClubQuery(String),
+    ClubCity(Option<String>),
     ToggleFavorite(i64),
     SelectClub(i64),
     ClassesLoaded(i64, Result<Vec<ClassEntry>, String>),
@@ -475,6 +480,7 @@ impl App {
             clubs: Vec::new(),
             clubs_loading: false,
             club_query: String::new(),
+            club_city: None,
             club: None,
             classes: Vec::new(),
             classes_loading: false,
@@ -488,6 +494,7 @@ impl App {
             next_job_id: 1,
             toast: None,
             update: UpdateState::Idle,
+            checking_update: false,
             about_open: false,
             now: Utc::now(),
         };
@@ -577,6 +584,7 @@ impl App {
         self.day = None;
         self.class_query.clear();
         self.club_query.clear();
+        self.club_city = None;
         self.upcoming.clear();
         self.cancel = None;
         self.cancelled.clear();
@@ -740,6 +748,61 @@ impl App {
                 UpdateState::Idle | UpdateState::Failed(..) => check_for_update(),
                 _ => Task::none(),
             },
+            Message::CheckForUpdateNow => {
+                if !updater::auto_update_enabled() {
+                    self.toast(Tone::Info, "Updates are turned off in development builds.");
+                    return Task::none();
+                }
+                match &self.update {
+                    UpdateState::Installing(update) => {
+                        let text = format!(
+                            "Version {} is downloading in the background.",
+                            update.version.trim_start_matches('v')
+                        );
+                        self.toast(Tone::Info, text);
+                        Task::none()
+                    }
+                    UpdateState::Ready(update, _) => {
+                        let text = format!(
+                            "Version {} is installed. Restart the app to start using it.",
+                            update.version.trim_start_matches('v')
+                        );
+                        self.toast(Tone::Success, text);
+                        Task::none()
+                    }
+                    _ if self.checking_update => Task::none(),
+                    _ => {
+                        self.checking_update = true;
+                        Task::perform(updater::check(VERSION), Message::ManualUpdateChecked)
+                    }
+                }
+            }
+            Message::ManualUpdateChecked(result) => {
+                self.checking_update = false;
+                match result {
+                    Ok(None) => {
+                        self.toast(
+                            Tone::Success,
+                            format!("You have the latest version ({VERSION})."),
+                        );
+                        Task::none()
+                    }
+                    Ok(Some(update)) => {
+                        self.toast(
+                            Tone::Info,
+                            format!(
+                                "Version {} is available. Downloading it now.",
+                                update.version.trim_start_matches('v')
+                            ),
+                        );
+                        Task::done(Message::UpdateChecked(Some(update)))
+                    }
+                    Err(error) => {
+                        self.toast(Tone::Error, format!("Could not check for updates: {error}"));
+                        Task::none()
+                    }
+                }
+            }
             Message::UpdateChecked(None) => Task::none(),
             Message::UpdateChecked(Some(update)) => {
                 if matches!(&self.update, UpdateState::Installing(u) | UpdateState::Ready(u, _) if u.version == update.version)
@@ -961,6 +1024,10 @@ impl App {
             }
             Message::ClubQuery(query) => {
                 self.club_query = query;
+                Task::none()
+            }
+            Message::ClubCity(city) => {
+                self.club_city = city;
                 Task::none()
             }
             Message::ToggleFavorite(club_id) => {

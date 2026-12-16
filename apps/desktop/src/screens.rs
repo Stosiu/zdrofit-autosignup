@@ -78,7 +78,9 @@ fn clubs() -> Vec<Club> {
         {"Id": 1, "Name": "Wola", "FullName": "Zdrofit Wola Jana Kazimierza", "Address": "Jana Kazimierza 64", "City": {"Name": "Warszawa"}},
         {"Id": 2, "Name": "Mokotów", "FullName": "Zdrofit Mokotów Galeria", "Address": "Wołoska 12", "City": {"Name": "Warszawa"}},
         {"Id": 3, "Name": "Kraków", "FullName": "Zdrofit Kraków Bonarka", "Address": "Kamieńskiego 11", "City": {"Name": "Kraków"}},
-        {"Id": 4, "Name": "Gdańsk", "FullName": "Zdrofit Gdańsk Alchemia", "Address": "Grunwaldzka 411", "City": {"Name": "Gdańsk"}}
+        {"Id": 4, "Name": "Gdańsk", "FullName": "Zdrofit Gdańsk Alchemia", "Address": "Grunwaldzka 411", "City": {"Name": "Gdańsk"}},
+        {"Id": 5, "Name": "Kabaty", "FullName": "Zdrofit Ursynów Kabaty", "Address": "Puławska 427", "City": {"Name": "Warszawa"}},
+        {"Id": 6, "Name": "Łódź", "FullName": "Zdrofit Łódź Manufaktura", "Address": "Karskiego 5", "City": {"Name": "Łódź"}}
     ]))
     .unwrap()
 }
@@ -199,6 +201,13 @@ fn render_screens() {
 
     app.page = Page::Clubs;
     render(&app, "06-clubs");
+    app.club_query = "mokotow".into();
+    render(&app, "06b-clubs-search");
+    app.club_query = "ka".into();
+    app.club_city = Some("Warszawa".into());
+    render(&app, "06c-clubs-city");
+    app.club_query.clear();
+    app.club_city = None;
 
     app.page = Page::Bookings;
     render(&app, "07-bookings");
@@ -238,6 +247,23 @@ fn render_screens() {
 
     app.page = Page::Job(1);
     render(&app, "08-job-waiting");
+
+    let job = &mut app.jobs[0];
+    job.phase = JobPhase::RapidFire;
+    job.attempts = 3;
+    job.log.extend([
+        LogLine {
+            at: Utc::now(),
+            text: "Session renewed.".into(),
+            tone: Tone::Info,
+        },
+        LogLine {
+            at: Utc::now(),
+            text: "Registration open. Attempt 3: no free spot yet.".into(),
+            tone: Tone::Warning,
+        },
+    ]);
+    render(&app, "08b-job-booking");
 
     let job = &mut app.jobs[0];
     job.phase = JobPhase::Done;

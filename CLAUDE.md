@@ -21,6 +21,7 @@ crates/zdrofit-core/      # no UI code
   src/session.rs          # JWT expiry and session state
   src/accounts.rs         # accounts.json metadata, keychain secrets, import of the old CLI file
   src/scheduled.rs        # scheduled.json: scheduled bookings per account, resumed after login
+  src/search.rs           # club search: diacritic-insensitive partial match per word, highlight segments
   src/updater.rs          # latest.json check, download with SHA-256 check, in-place install (.app swap or binary self-replace)
   src/dev.rs              # debug-only env overrides (ZDROFIT_API_URL, ZDROFIT_PROFILE, ZDROFIT_MANIFEST_URL)
   tests/client.rs         # wiremock tests for client and booking

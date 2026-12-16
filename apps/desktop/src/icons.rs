@@ -21,6 +21,7 @@ const PLUS: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 2
 const BOLT: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z" fill="none" stroke="#000" stroke-width="1.8" stroke-linejoin="round"/></svg>"##;
 
 const SHIELD: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 3l7 3v5.2c0 4.4-2.9 8.2-7 9.8-4.1-1.6-7-5.4-7-9.8V6z" fill="none" stroke="#000" stroke-width="1.8" stroke-linejoin="round"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>"##;
+const USER: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8" fill="none" stroke="#000" stroke-width="1.8"/><path d="M4.5 20c.9-3.6 3.9-5.6 7.5-5.6s6.6 2 7.5 5.6" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round"/></svg>"##;
 const DOWNLOAD: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" fill="none" stroke="#000" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>"##;
 
 pub enum Icon {
@@ -42,6 +43,7 @@ pub enum Icon {
     Bolt,
     Shield,
     Download,
+    User,
 }
 
 pub fn icon(icon: Icon, size: f32, color: Color) -> Svg<'static> {
@@ -64,6 +66,7 @@ pub fn icon(icon: Icon, size: f32, color: Color) -> Svg<'static> {
         Icon::Bolt => BOLT,
         Icon::Shield => SHIELD,
         Icon::Download => DOWNLOAD,
+        Icon::User => USER,
     };
     svg(svg::Handle::from_memory(source.as_bytes()))
         .width(size)

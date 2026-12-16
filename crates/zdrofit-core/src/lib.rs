@@ -4,6 +4,7 @@ pub mod client;
 pub mod dev;
 pub mod schedule;
 pub mod scheduled;
+pub mod search;
 pub mod session;
 pub mod types;
 pub mod updater;

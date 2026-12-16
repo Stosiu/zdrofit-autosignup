@@ -1,5 +1,6 @@
 use std::sync::{Arc, Mutex};
 
+use chrono::{NaiveDate, Utc};
 use reqwest::header::{self, HeaderMap, HeaderValue};
 use reqwest::{RequestBuilder, Response, StatusCode};
 use serde::Deserialize;
@@ -11,7 +12,25 @@ use crate::types::{
 };
 
 pub const BASE_URL: &str = "https://zdrofit.perfectgym.pl/ClientPortal2";
-const USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36";
+
+#[cfg(target_os = "macos")]
+const PLATFORM: (&str, &str) = ("Macintosh; Intel Mac OS X 10_15_7", "macOS");
+#[cfg(target_os = "windows")]
+const PLATFORM: (&str, &str) = ("Windows NT 10.0; Win64; x64", "Windows");
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+const PLATFORM: (&str, &str) = ("X11; Linux x86_64", "Linux");
+
+pub fn chrome_major(today: NaiveDate) -> i64 {
+    let chrome_144 = NaiveDate::from_ymd_opt(2026, 1, 13).expect("valid date");
+    144 + (today - chrome_144).num_days().max(0) / 28
+}
+
+fn user_agent(chrome: i64) -> String {
+    format!(
+        "Mozilla/5.0 ({}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{chrome}.0.0.0 Safari/537.36",
+        PLATFORM.0
+    )
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum ApiError {
@@ -97,12 +116,7 @@ impl ZdrofitClient {
             ("X-Requested-With", "XMLHttpRequest"),
             ("Origin", "https://zdrofit.perfectgym.pl"),
             ("Referer", "https://zdrofit.perfectgym.pl/ClientPortal2/"),
-            (
-                "sec-ch-ua",
-                "\"Not(A:Brand\";v=\"8\", \"Chromium\";v=\"144\", \"Google Chrome\";v=\"144\"",
-            ),
             ("sec-ch-ua-mobile", "?0"),
-            ("sec-ch-ua-platform", "\"macOS\""),
             ("Sec-Fetch-Dest", "empty"),
             ("Sec-Fetch-Mode", "cors"),
             ("Sec-Fetch-Site", "same-origin"),
@@ -110,8 +124,24 @@ impl ZdrofitClient {
         for (name, value) in fixed {
             headers.insert(name, HeaderValue::from_static(value));
         }
+        let chrome = chrome_major(Utc::now().date_naive());
+        let dynamic = [
+            (
+                "sec-ch-ua",
+                format!(
+                    "\"Google Chrome\";v=\"{chrome}\", \"Chromium\";v=\"{chrome}\", \"Not_A Brand\";v=\"24\""
+                ),
+            ),
+            ("sec-ch-ua-platform", format!("\"{}\"", PLATFORM.1)),
+        ];
+        for (name, value) in dynamic {
+            headers.insert(
+                name,
+                HeaderValue::from_str(&value).expect("ASCII header value"),
+            );
+        }
         let http = reqwest::Client::builder()
-            .user_agent(USER_AGENT)
+            .user_agent(user_agent(chrome))
             .default_headers(headers)
             .timeout(std::time::Duration::from_secs(20))
             .build()
@@ -392,4 +422,18 @@ fn content_type(response: &Response) -> String {
         .and_then(|v| v.to_str().ok())
         .unwrap_or("(no content-type)")
         .to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chrome_version_follows_the_four_week_release_cycle() {
+        let day = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        assert_eq!(chrome_major(day(2025, 12, 1)), 144);
+        assert_eq!(chrome_major(day(2026, 2, 9)), 144);
+        assert_eq!(chrome_major(day(2026, 2, 10)), 145);
+        assert_eq!(chrome_major(day(2026, 12, 16)), 156);
+    }
 }

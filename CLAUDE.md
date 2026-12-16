@@ -42,7 +42,8 @@ website/                  # landing page
 
 - `zdrofit-core` holds all API interaction and domain logic; `apps/desktop` holds only UI state and rendering.
 - Zdrofit `StartTime` values are naive Europe/Warsaw times; they are parsed with chrono-tz, never as local machine time.
-- Booking window opens 48 hours before the class start (`schedule::BOOKING_WINDOW`).
+- Booking window opens 48 hours before the class start (`schedule::BOOKING_WINDOW`). Rapid-fire attempts are spaced by a random 350–850 ms (`booking::RAPID_FIRE_PAUSE_MS`).
+- Requests carry a Chrome User-Agent for the user's OS; the Chrome version is derived from the date (`client::chrome_major`), so it stays current without releases. It is stable per run, never rotated, because a session token whose browser changes between requests looks less like a browser.
 - Waiting uses wall-clock checks in steps of at most 15 s, because a monotonic clock stops while the computer sleeps.
 - `Clubs/GetAvailableClassesClubs` and `WeeklyClasses` answer without a session, so session validity is checked with `POST Auth/Login/Identity` (401 when the token is invalid).
 - Auto-update runs only in release builds (or a debug build with `ZDROFIT_MANIFEST_URL`). It installs in the background and asks the user to restart; it never restarts on its own because a restart interrupts running bookings.
@@ -67,7 +68,9 @@ When a UI change adds a screen or state, add it to `render_screens` in `apps/des
 
 1. Bump `version` in `[workspace.package]` in `Cargo.toml` and commit to `main` (the website reads its version from there too)
 2. Tag: `git tag v<version>` and push the tag
-3. `.github/workflows/release.yml` builds macOS arm64 (`Zdrofit.app` plus a bare `zdrofit-mac` binary, ad-hoc signed), Windows x64 and Linux x64, publishes a GitHub Release, uploads to BunnyCDN and rewrites `latest.json`
+3. `.github/workflows/release.yml` builds macOS arm64 (`Zdrofit.app` plus a bare `zdrofit-mac` binary, ad-hoc signed), Windows x64 and Linux x64, publishes a GitHub Release with `SHA256SUMS.txt`, uploads to BunnyCDN and rewrites `latest.json`
+
+The same workflow also builds (without publishing) on every push to `main`, so a tag build starts from a warm Rust cache.
 
 The bare `zdrofit-mac` in the macOS zip exists so the old TypeScript CLI (≤ 1.9.8) can update itself: its updater unzips the archive and replaces itself with `zdrofit-mac`.
 

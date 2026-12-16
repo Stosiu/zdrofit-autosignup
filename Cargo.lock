@@ -6067,6 +6067,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "directories",
+ "fastrand",
  "flate2",
  "keyring",
  "reqwest",

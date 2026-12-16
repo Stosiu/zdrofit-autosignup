@@ -1,11 +1,14 @@
 # zdrofit-autosignup
 
-Desktop app for booking [Zdrofit](https://zdrofit.pl/) gym classes. Browse the weekly schedule, pick a class, and book it — or schedule an automatic booking that fires the moment registration opens.
+Desktop app for booking [Zdrofit](https://zdrofit.pl/) gym classes on macOS, Windows and Linux. Browse the weekly schedule, pick a class, and book it, or schedule a booking that goes through the moment registration opens.
 
 > **Unofficial tool, use at your own risk.** It is not made or endorsed by Zdrofit. Bookings it makes are real bookings on your account, and Zdrofit's cancellation and no-show rules apply. Your password stays on your computer; there are no analytics, no tracking and no logs. See [Disclaimer](#disclaimer).
 
 <p align="center">
-  <img src=".github/demo.gif" alt="Demo" width="720" />
+  <img src="website/public/screens/04-schedule-today.webp" alt="The schedule of a club with bookable, waitlist and full classes" width="820" />
+</p>
+<p align="center">
+  <img src="website/public/screens/07-bookings.webp" alt="My bookings with scheduled bookings and upcoming classes" width="820" />
 </p>
 
 ## How It Works
@@ -14,8 +17,11 @@ Desktop app for booking [Zdrofit](https://zdrofit.pl/) gym classes. Browse the w
 2. **Pick your club** — star the ones you use so they stay on top
 3. **Browse classes** — switch between the next 7 days, search by class or trainer
 4. **Book** — books immediately, or if registration hasn't opened yet, counts down and books the moment it does (48 hours before the class)
+5. **Cancel** — cancel a class from **My bookings**; the app shows Zdrofit's warnings, such as a late-cancellation fee, and asks you to confirm
 
-The session is checked when you pick an account and renewed automatically, including a minute before registration opens.
+The session is checked when you pick an account and renewed automatically, including a minute before registration opens. When registration opens, the app asks for the spot every half second or so for up to three minutes.
+
+Scheduled bookings run while the app is open and the computer is awake. They are saved, so if you close the app they continue the next time you open the same account; a class that has already started by then is dropped.
 
 For more details, visit the website: **[zdrofit.stosiu.dev](https://zdrofit.stosiu.dev)**
 
@@ -26,6 +32,8 @@ For more details, visit the website: **[zdrofit.stosiu.dev](https://zdrofit.stos
 | macOS (Apple Silicon) | [zdrofit-mac.zip](https://cdn.stosiu.dev/zdrofit-autosignup/latest/zdrofit-mac.zip) |
 | Windows (x64) | [zdrofit.exe](https://cdn.stosiu.dev/zdrofit-autosignup/latest/zdrofit.exe) |
 | Linux (x64) | [zdrofit-linux.tar.gz](https://cdn.stosiu.dev/zdrofit-autosignup/latest/zdrofit-linux.tar.gz) |
+
+The same files, with release notes and a `SHA256SUMS.txt`, are on the [Releases](https://github.com/Stosiu/zdrofit-autosignup/releases/latest) page. To check a download: `shasum -a 256 -c SHA256SUMS.txt --ignore-missing` (macOS) or `sha256sum -c SHA256SUMS.txt --ignore-missing` (Linux).
 
 ### macOS
 
@@ -67,6 +75,8 @@ If you choose to remember an account, the password and session token are stored 
 | macOS | `~/Library/Application Support/dev.stosiu.zdrofit/accounts.json` |
 | Windows | `%APPDATA%\stosiu\zdrofit\config\accounts.json` |
 | Linux | `~/.config/zdrofit/accounts.json` |
+
+Scheduled bookings are kept next to it in `scheduled.json` (class, club and the time registration opens; no passwords).
 
 Accounts saved by the old command-line version (`~/.zdrofit-accounts.json`) are imported on first launch. That old file is left in place; delete it once the import worked, as it holds passwords in plain text.
 

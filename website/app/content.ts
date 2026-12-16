@@ -71,7 +71,7 @@ const en: Content = {
   },
   booking: {
     h2: 'Books the class the second it opens',
-    body: 'Zdrofit opens registration 48 hours before a class. A minute earlier the app renews your session, then asks for your spot every half second for up to 3 minutes.',
+    body: 'Zdrofit opens registration 48 hours before a class. A minute earlier the app renews your session, then asks for your spot about twice a second for up to 3 minutes.',
     facts: [
       'Several classes can wait at the same time.',
       'Every attempt shows up in the activity list.',
@@ -140,11 +140,11 @@ const en: Content = {
       },
       {
         q: 'Does the app need my computer on?',
-        a: 'Yes. A scheduled booking runs only while the app is open and the computer is awake. Quitting the app drops the bookings it was waiting for.',
+        a: 'Yes. A scheduled booking runs only while the app is open and the computer is awake. If you quit, it picks up again the next time you open the same account, unless the class has already started.',
       },
       {
         q: 'Can it cancel a class?',
-        a: 'No. Cancel on zdrofit.pl or in the Zdrofit app, where Zdrofit’s rules on late cancellations apply.',
+        a: 'Yes, in My bookings. Before it cancels, the app shows the warnings Zdrofit sends, such as a late-cancellation fee, and asks you to confirm. Zdrofit’s rules on late cancellations apply.',
       },
       {
         q: 'What does the app send, and where?',
@@ -200,7 +200,7 @@ const pl: Content = {
   },
   booking: {
     h2: 'Zapisuje w sekundzie otwarcia',
-    body: 'Zdrofit otwiera zapisy 48 godzin przed zajęciami. Minutę wcześniej aplikacja odnawia sesję, a potem co pół sekundy prosi o miejsce, przez najwyżej 3 minuty.',
+    body: 'Zdrofit otwiera zapisy 48 godzin przed zajęciami. Minutę wcześniej aplikacja odnawia sesję, a potem mniej więcej dwa razy na sekundę prosi o miejsce, przez najwyżej 3 minuty.',
     facts: [
       'Na kilka zajęć może czekać jednocześnie.',
       'Każda próba pojawia się na liście aktywności.',
@@ -269,11 +269,11 @@ const pl: Content = {
       },
       {
         q: 'Czy aplikacja potrzebuje włączonego komputera?',
-        a: 'Tak. Zaplanowany zapis działa tylko przy otwartej aplikacji i nieuśpionym komputerze. Zamknięcie aplikacji kasuje zapisy, na które czekała.',
+        a: 'Tak. Zaplanowany zapis działa tylko przy otwartej aplikacji i nieuśpionym komputerze. Po zamknięciu aplikacji wraca przy następnym otwarciu tego samego konta, chyba że zajęcia już się zaczęły.',
       },
       {
         q: 'Czy może wypisać mnie z zajęć?',
-        a: 'Nie. Wypisz się na zdrofit.pl albo w aplikacji Zdrofit, gdzie obowiązują zasady Zdrofit o późnym wypisaniu.',
+        a: 'Tak, w zakładce My bookings. Przed wypisaniem aplikacja pokazuje ostrzeżenia od Zdrofit, na przykład o opłacie za późne wypisanie, i prosi o potwierdzenie. Obowiązują zasady Zdrofit o późnym wypisaniu.',
       },
       {
         q: 'Co aplikacja wysyła i dokąd?',

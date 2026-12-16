@@ -6,7 +6,7 @@ use tokio::time::{Instant, sleep};
 
 use crate::client::{ApiError, ZdrofitClient};
 
-pub const RAPID_FIRE_INTERVAL: Duration = Duration::from_millis(500);
+pub const RAPID_FIRE_PAUSE_MS: std::ops::RangeInclusive<u64> = 350..=850;
 pub const RAPID_FIRE_TIMEOUT: Duration = Duration::from_secs(180);
 pub const SESSION_REFRESH_LEAD: Duration = Duration::from_secs(60);
 const REAUTH_COOLDOWN: Duration = Duration::from_secs(10);
@@ -140,7 +140,7 @@ async fn rapid_fire(
                 }
             }
         }
-        sleep(RAPID_FIRE_INTERVAL).await;
+        sleep(Duration::from_millis(fastrand::u64(RAPID_FIRE_PAUSE_MS))).await;
     }
 
     BookingOutcome::TimedOut {

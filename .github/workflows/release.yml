@@ -1,9 +1,15 @@
-name: Release
+name: Build and release
 
 on:
   push:
+    branches: [main]
     tags:
       - 'v*'
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: write
@@ -12,7 +18,7 @@ jobs:
   macos:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin
@@ -31,7 +37,8 @@ jobs:
           cp "scripts/Start Zdrofit.command" scripts/README.txt dist/mac/
           cd dist/mac && zip -qry "../zdrofit-mac-${VERSION}.zip" Zdrofit.app zdrofit-mac "Start Zdrofit.command" README.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
+        if: startsWith(github.ref, 'refs/tags/')
         with:
           name: macos
           path: dist/zdrofit-mac-${{ github.ref_name }}.zip
@@ -39,7 +46,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
@@ -50,7 +57,8 @@ jobs:
         shell: bash
         run: mkdir -p dist && cp target/release/zdrofit.exe "dist/zdrofit-${{ github.ref_name }}.exe"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
+        if: startsWith(github.ref, 'refs/tags/')
         with:
           name: windows
           path: dist/zdrofit-${{ github.ref_name }}.exe
@@ -58,7 +66,7 @@ jobs:
   linux:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
@@ -73,24 +81,29 @@ jobs:
           cp target/release/zdrofit dist/linux/zdrofit
           tar -C dist/linux -czf "dist/zdrofit-linux-${VERSION}.tar.gz" zdrofit
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
+        if: startsWith(github.ref, 'refs/tags/')
         with:
           name: linux
           path: dist/zdrofit-linux-${{ github.ref_name }}.tar.gz
 
   publish:
+    if: startsWith(github.ref, 'refs/tags/')
     needs: [macos, windows, linux]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
 
+      - name: Checksums
+        run: cd dist && sha256sum -- * > SHA256SUMS.txt
+
       - name: Create release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
           files: dist/*
@@ -116,7 +129,6 @@ jobs:
           upload "$MAC" "latest/zdrofit-mac.zip"
           upload "$WIN" "latest/zdrofit.exe"
           upload "$LINUX" "latest/zdrofit-linux.tar.gz"
-          curl -sf -X PUT "$CDN_BASE/demo.gif" -H "AccessKey: $BUNNY_PASSWORD" -H "Content-Type: image/gif" --data-binary @.github/demo.gif
 
       - name: Upload latest.json
         env:

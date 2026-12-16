@@ -25,12 +25,7 @@ jobs:
         env:
           VERSION: ${{ github.ref_name }}
         run: |
-          APP=dist/mac/Zdrofit.app
-          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-          cp target/aarch64-apple-darwin/release/zdrofit "$APP/Contents/MacOS/zdrofit"
-          cp apps/desktop/assets/macos/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-          sed "s/__VERSION__/${VERSION#v}/g" scripts/Info.plist > "$APP/Contents/Info.plist"
-          codesign --force --deep --sign - "$APP"
+          scripts/bundle-macos.sh target/aarch64-apple-darwin/release/zdrofit "$VERSION" dist/mac
           cp target/aarch64-apple-darwin/release/zdrofit dist/mac/zdrofit-mac
           codesign --force --sign - dist/mac/zdrofit-mac
           cp "scripts/Start Zdrofit.command" scripts/README.txt dist/mac/
@@ -130,6 +125,7 @@ jobs:
         run: |
           CDN_BASE="https://storage.bunnycdn.com/digital-bunch-website/zdrofit-autosignup"
           CDN_PUBLIC="https://cdn.stosiu.dev/zdrofit-autosignup"
+          sum() { sha256sum "$1" | cut -d' ' -f1; }
           cat > latest.json <<EOF
           {
             "version": "$VERSION",
@@ -137,6 +133,11 @@ jobs:
               "darwin": "$CDN_PUBLIC/$VERSION/zdrofit-mac.zip",
               "win32": "$CDN_PUBLIC/$VERSION/zdrofit.exe",
               "linux": "$CDN_PUBLIC/$VERSION/zdrofit-linux.tar.gz"
+            },
+            "sha256": {
+              "darwin": "$(sum "dist/zdrofit-mac-${VERSION}.zip")",
+              "win32": "$(sum "dist/zdrofit-${VERSION}.exe")",
+              "linux": "$(sum "dist/zdrofit-linux-${VERSION}.tar.gz")"
             }
           }
           EOF

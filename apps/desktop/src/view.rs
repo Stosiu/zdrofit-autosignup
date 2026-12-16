@@ -15,7 +15,7 @@ use crate::theme::{
     self, ACCENT, BORDER, DANGER, FAINT, INFO, INTER_BOLD, INTER_SEMIBOLD, MUTED, TEXT, VIOLET,
     WARNING,
 };
-use crate::{App, Job, JobPhase, LoginForm, Message, Page, Screen, Tone, VERSION};
+use crate::{App, Job, JobPhase, LoginForm, Message, Page, Screen, Tone, UpdateState, VERSION};
 
 const SIDEBAR_WIDTH: f32 = 248.0;
 
@@ -203,6 +203,29 @@ pub fn root(app: &App) -> Element<'_, Message> {
                 .align_x(Alignment::Center),
         )
         .into(),
+        Screen::Accounts | Screen::Login(_) if app.about_open => container(
+            column![
+                button(
+                    row![icons::icon(Icon::Back, 14.0, MUTED), text("Back").size(13)]
+                        .spacing(4)
+                        .align_y(Alignment::Center),
+                )
+                .style(theme::ghost)
+                .padding(Padding::from([6, 10]))
+                .on_press(Message::ShowAbout(false)),
+                scroll(about_cards(app)),
+            ]
+            .spacing(16)
+            .max_width(820),
+        )
+        .center_x(Length::Fill)
+        .padding(Padding {
+            top: 24.0,
+            bottom: 0.0,
+            left: 24.0,
+            right: 8.0,
+        })
+        .into(),
         Screen::Accounts => accounts(app),
         Screen::Login(form) => login(app, form),
         Screen::Main => row![sidebar(app), main_content(app)].into(),
@@ -293,34 +316,13 @@ fn sidebar(app: &App) -> Element<'_, Message> {
             Page::Bookings,
             Some(app.upcoming.len() + active_jobs)
         ),
+        nav(Icon::Shield, "About & privacy", Page::About, None),
         space::vertical(),
     ]
     .spacing(4);
 
-    if let Some(update) = &app.update_available {
-        items = items.push(
-            container(
-                column![
-                    icon_label(
-                        Icon::Bolt,
-                        format!("Version {} is out", update.version.trim_start_matches('v')),
-                        ACCENT
-                    ),
-                    button(
-                        container(text("Download").size(13).font(INTER_SEMIBOLD))
-                            .center_x(Length::Fill)
-                    )
-                    .width(Length::Fill)
-                    .style(theme::primary)
-                    .padding(Padding::from([7, 12]))
-                    .on_press(Message::OpenUrl(update.url.clone())),
-                ]
-                .spacing(10),
-            )
-            .padding(12)
-            .style(theme::banner(ACCENT)),
-        );
-        items = items.push(space::vertical().height(8));
+    if let Some(panel) = update_panel(app) {
+        items = items.push(panel).push(space::vertical().height(8));
     }
 
     if let Some(account) = &app.current {
@@ -395,6 +397,7 @@ fn main_content(app: &App) -> Element<'_, Message> {
         },
         Page::Clubs => clubs_page(app),
         Page::Bookings => bookings_page(app),
+        Page::About => about_page(app),
         Page::Job(id) => match app.jobs.iter().find(|j| j.id == id) {
             Some(job) => job_page(app, job),
             None => bookings_page(app),
@@ -615,7 +618,7 @@ fn class_status(
     if let Some(job) = job {
         return match (job.phase, job.opens_at) {
             (JobPhase::Waiting, Some(opens_at)) => status(
-                format!("Auto-book in {}", format_countdown(opens_at - app.now)),
+                format!("Auto-book in {}", short_countdown(opens_at - app.now)),
                 VIOLET,
                 Some(Icon::Clock),
             ),
@@ -630,7 +633,7 @@ fn class_status(
         Availability::OpensLater { opens_at } => status(
             format!(
                 "Opens in {}",
-                format_countdown(opens_at.with_timezone(&Utc) - app.now)
+                short_countdown(opens_at.with_timezone(&Utc) - app.now)
             ),
             MUTED,
             Some(Icon::Clock),
@@ -686,6 +689,15 @@ fn zone_name(zone: &str) -> String {
         .next()
         .map(|c| c.to_uppercase().chain(chars).collect())
         .unwrap_or_default()
+}
+
+fn short_countdown(remaining: TimeDelta) -> String {
+    let minutes = remaining.num_minutes();
+    match (minutes / (24 * 60), minutes / 60 % 24, minutes % 60) {
+        (0, 0, _) => format_countdown(remaining),
+        (0, h, m) => format!("{h}h {m:02}m"),
+        (d, h, _) => format!("{d}d {h}h"),
+    }
 }
 
 fn format_minutes(duration: TimeDelta) -> String {
@@ -1251,12 +1263,14 @@ fn job_page<'a>(app: &'a App, job: &'a Job) -> Element<'a, Message> {
         (JobPhase::Done, Some(BookingOutcome::Booked { attempts, elapsed })) => column![
             icons::icon(Icon::CheckCircle, 56.0, ACCENT),
             text("Booked!").size(40).font(INTER_BOLD).color(ACCENT),
-            muted(format!(
-                "{} attempt{} in {:.1} s",
-                attempts,
-                if *attempts == 1 { "" } else { "s" },
-                elapsed.as_secs_f32()
-            )),
+            muted(if *attempts == 1 {
+                format!(
+                    "Got a spot on the first try, {:.1} s after registration opened.",
+                    elapsed.as_secs_f32()
+                )
+            } else {
+                format!("Got a spot on attempt {attempts}.")
+            }),
         ]
         .spacing(6)
         .align_x(Alignment::Center)
@@ -1433,11 +1447,7 @@ fn accounts(app: &App) -> Element<'_, Message> {
                 .padding(Padding::from([10, 16]))
                 .on_press(Message::AddAccount),
             space::vertical().height(8),
-            text(format!(
-                "v{VERSION} · Passwords stay in the system keychain"
-            ))
-            .size(12)
-            .color(FAINT),
+            trust_note(app),
         ]
         .spacing(14)
         .align_x(Alignment::Center)
@@ -1546,7 +1556,252 @@ fn login<'a>(app: &'a App, form: &'a LoginForm) -> Element<'a, Message> {
             .on_press(Message::ShowAccounts),
         );
     }
-    page = page.push(text(format!("v{VERSION}")).size(12).color(FAINT));
+    page = page.push(trust_note(app));
 
     center(page).padding(24).into()
+}
+
+fn trust_note(app: &App) -> Element<'_, Message> {
+    let mut note = column![].spacing(6).align_x(Alignment::Center);
+    if let Some(panel) = update_panel(app) {
+        note = note
+            .push(container(panel).max_width(360))
+            .push(space::vertical().height(10));
+    }
+    note.push(
+        column![
+            row![
+                icons::icon(Icon::Shield, 14.0, ACCENT),
+                text("Your password stays on this computer. No tracking, no logs.")
+                    .size(12)
+                    .color(MUTED),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+            row![
+                text(format!(
+                    "Unofficial app · Use at your own risk · v{VERSION}"
+                ))
+                .size(12)
+                .color(FAINT),
+                button(text("Privacy & terms").size(12).font(INTER_SEMIBOLD))
+                    .style(theme::ghost)
+                    .padding(Padding::from([2, 6]))
+                    .on_press(Message::ShowAbout(true)),
+            ]
+            .spacing(4)
+            .align_y(Alignment::Center),
+        ]
+        .spacing(6)
+        .align_x(Alignment::Center),
+    )
+    .into()
+}
+
+fn update_panel(app: &App) -> Option<Element<'_, Message>> {
+    let version = |u: &zdrofit_core::updater::Update| u.version.trim_start_matches('v').to_string();
+    let full_button = |label: &str,
+                       style: fn(&iced::Theme, button::Status) -> button::Style,
+                       message: Message| {
+        button(
+            container(text(label.to_string()).size(13).font(INTER_SEMIBOLD)).center_x(Length::Fill),
+        )
+        .width(Length::Fill)
+        .style(style)
+        .padding(Padding::from([7, 12]))
+        .on_press(message)
+    };
+    let (tone, body): (Color, Element<'_, Message>) = match &app.update {
+        UpdateState::Idle => return None,
+        UpdateState::Installing(update) => (
+            INFO,
+            icon_label(
+                Icon::Download,
+                format!("Downloading version {}…", version(update)),
+                INFO,
+            ),
+        ),
+        UpdateState::Ready(update, _) => {
+            let active = app.jobs.iter().any(Job::is_active);
+            let mut body = column![icon_label(
+                Icon::Bolt,
+                format!("Version {} is ready", version(update)),
+                ACCENT
+            )]
+            .spacing(8);
+            if active {
+                body = body.push(
+                    text("Restarting stops your scheduled bookings. Restart after they finish.")
+                        .size(11)
+                        .color(WARNING),
+                );
+            }
+            (
+                ACCENT,
+                body.push(full_button(
+                    "Restart to update",
+                    theme::primary,
+                    Message::RestartToUpdate,
+                ))
+                .into(),
+            )
+        }
+        UpdateState::Failed(update, _) => (
+            WARNING,
+            column![
+                icon_label(
+                    Icon::Alert,
+                    format!("Version {} is out", version(update)),
+                    WARNING
+                ),
+                text("It could not be installed automatically.")
+                    .size(11)
+                    .color(MUTED),
+                full_button(
+                    "Download from the website",
+                    theme::secondary,
+                    Message::OpenUrl(zdrofit_core::updater::DOWNLOAD_PAGE.to_string())
+                ),
+            ]
+            .spacing(8)
+            .into(),
+        ),
+    };
+    Some(
+        container(body)
+            .padding(12)
+            .width(Length::Fill)
+            .style(theme::banner(tone))
+            .into(),
+    )
+}
+
+fn bullet<'a>(glyph: Icon, tone: Color, value: &str) -> Element<'a, Message> {
+    row![
+        container(icons::icon(glyph, 14.0, tone)).padding(Padding {
+            top: 2.0,
+            ..Padding::ZERO
+        }),
+        text(value.to_string())
+            .size(14)
+            .color(TEXT)
+            .width(Length::Fill),
+    ]
+    .spacing(10)
+    .into()
+}
+
+fn about_section<'a>(
+    glyph: Icon,
+    tone: Color,
+    title: &str,
+    lines: Vec<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    let header = row![
+        container(icons::icon(glyph, 18.0, tone))
+            .center_x(36)
+            .center_y(36)
+            .style(theme::avatar(tone)),
+        text(title.to_string()).size(17).font(INTER_BOLD),
+    ]
+    .spacing(12)
+    .align_y(Alignment::Center);
+    container(
+        lines
+            .into_iter()
+            .fold(column![header].spacing(12), |c, line| c.push(line)),
+    )
+    .padding(22)
+    .width(Length::Fill)
+    .style(theme::card_tinted(tone))
+    .into()
+}
+
+fn about_cards(app: &App) -> Element<'_, Message> {
+    let status = match &app.update {
+        UpdateState::Idle if zdrofit_core::updater::auto_update_enabled() => {
+            "You have the latest version. Updates install automatically.".to_string()
+        }
+        UpdateState::Idle => "Automatic updates are off in development builds.".to_string(),
+        UpdateState::Installing(u) => {
+            format!("Downloading version {}…", u.version.trim_start_matches('v'))
+        }
+        UpdateState::Ready(u, _) => format!(
+            "Version {} is installed. Restart to use it.",
+            u.version.trim_start_matches('v')
+        ),
+        UpdateState::Failed(u, error) => format!(
+            "Version {} could not be installed: {error}",
+            u.version.trim_start_matches('v')
+        ),
+    };
+    column![
+        about_section(
+            Icon::Alert,
+            WARNING,
+            "Use at your own risk",
+            vec![
+                bullet(Icon::Alert, WARNING, "Zdrofit Auto is a free, unofficial tool. It is not made, endorsed or supported by Zdrofit or PerfectGym."),
+                bullet(Icon::Alert, WARNING, "Bookings made by the app are real bookings on your account. Zdrofit's rules on cancellations, no-shows and fees apply to them, exactly as if you booked on their website."),
+                bullet(Icon::Alert, WARNING, "Zdrofit can change their website at any time, and the app may stop working. It is provided as is, without any warranty."),
+            ],
+        ),
+        about_section(
+            Icon::Shield,
+            ACCENT,
+            "Your privacy",
+            vec![
+                bullet(Icon::Check, ACCENT, "Your password and session stay on this computer, in the system keychain."),
+                bullet(Icon::Check, ACCENT, "The app talks only to Zdrofit. There is no server of ours in between."),
+                bullet(Icon::Check, ACCENT, "No accounts, no analytics, no tracking and no logs. We do not collect or keep anything about you."),
+                bullet(Icon::Check, ACCENT, "Booking activity shown in the app lives in memory and is gone when you close it."),
+                bullet(Icon::Check, ACCENT, "Update checks download a public version file and send nothing about you."),
+            ],
+        ),
+        about_section(
+            Icon::Clock,
+            VIOLET,
+            "How booking works",
+            vec![
+                bullet(Icon::Calendar, VIOLET, "Pick a class and press Book, or Schedule if registration has not opened yet."),
+                bullet(Icon::Clock, VIOLET, "Zdrofit opens registration 48 hours before a class. A scheduled booking waits for that moment."),
+                bullet(Icon::Bolt, VIOLET, "Right then the app renews your session and keeps trying for up to 3 minutes to get you a spot."),
+                bullet(Icon::Alert, VIOLET, "Keep the app open and the computer awake until the booking is done."),
+            ],
+        ),
+        container(
+            row![
+                icons::logo(40.0),
+                column![
+                    text(format!("Zdrofit Auto {VERSION}")).size(15).font(INTER_SEMIBOLD),
+                    muted(status).size(12),
+                ]
+                .spacing(3)
+                .width(Length::Fill),
+                button(text("Website").size(13).font(INTER_SEMIBOLD))
+                    .style(theme::secondary)
+                    .padding(Padding::from([8, 14]))
+                    .on_press(Message::OpenUrl(zdrofit_core::updater::DOWNLOAD_PAGE.to_string())),
+            ]
+            .spacing(14)
+            .align_y(Alignment::Center),
+        )
+        .padding(18)
+        .style(theme::card),
+    ]
+    .spacing(14)
+    .into()
+}
+
+fn about_page(app: &App) -> Element<'_, Message> {
+    column![
+        page_header(
+            "About & privacy",
+            "What the app does, what it keeps, and what you agree to by using it.",
+            vec![]
+        ),
+        scroll(about_cards(app)),
+    ]
+    .spacing(22)
+    .into()
 }

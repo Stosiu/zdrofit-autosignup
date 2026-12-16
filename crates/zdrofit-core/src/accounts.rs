@@ -56,7 +56,11 @@ struct LegacyAccount {
 
 impl AccountStore {
     pub fn default_location() -> Option<Self> {
-        let dirs = directories::ProjectDirs::from("dev", "stosiu", "zdrofit")?;
+        let name = match crate::dev::profile() {
+            Some(profile) => format!("zdrofit-{profile}"),
+            None => "zdrofit".to_string(),
+        };
+        let dirs = directories::ProjectDirs::from("dev", "stosiu", &name)?;
         Some(Self::at(dirs.config_dir().join("accounts.json")))
     }
 
@@ -163,11 +167,17 @@ impl AccountStore {
 }
 
 pub fn legacy_accounts_path() -> Option<PathBuf> {
+    if crate::dev::profile().is_some() {
+        return None;
+    }
     directories::BaseDirs::new().map(|d| d.home_dir().join(".zdrofit-accounts.json"))
 }
 
 fn entry(email: &str) -> Result<keyring::Entry, keyring::Error> {
-    keyring::Entry::new(KEYRING_SERVICE, email)
+    match crate::dev::profile() {
+        Some(profile) => keyring::Entry::new(&format!("{KEYRING_SERVICE}-{profile}"), email),
+        None => keyring::Entry::new(KEYRING_SERVICE, email),
+    }
 }
 
 pub fn load_secrets(email: &str) -> Result<Secrets, StoreError> {

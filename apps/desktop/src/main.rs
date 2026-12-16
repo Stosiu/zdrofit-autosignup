@@ -4,6 +4,9 @@ mod icons;
 mod theme;
 mod view;
 
+#[cfg(test)]
+mod screens;
+
 use std::collections::HashSet;
 
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
@@ -12,15 +15,16 @@ use iced::task::Handle;
 use iced::{Element, Size, Subscription, Task, Theme, time, window};
 use zdrofit_core::accounts::{self, Account, AccountStore, Secrets};
 use zdrofit_core::booking::{self, BookingEvent, BookingOutcome, BookingPlan};
-use zdrofit_core::client::{ApiError, BASE_URL, Credentials, ZdrofitClient};
+use zdrofit_core::client::{ApiError, Credentials, ZdrofitClient};
 use zdrofit_core::schedule::{self, Availability, ClassEntry};
 use zdrofit_core::session::{session_state, token_expiry};
 use zdrofit_core::types::{Club, MyActivity};
-use zdrofit_core::updater::{self, Update};
+use zdrofit_core::updater::{self, Relaunch, Update};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const SCHEDULE_DAYS: u8 = 7;
 const TOAST_DURATION: TimeDelta = TimeDelta::seconds(6);
+const UPDATE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
 
 fn main() -> iced::Result {
     iced::application(App::boot, App::update, App::view)
@@ -67,7 +71,8 @@ pub struct App {
     jobs: Vec<Job>,
     next_job_id: u64,
     toast: Option<Toast>,
-    update_available: Option<Update>,
+    update: UpdateState,
+    about_open: bool,
     now: DateTime<Utc>,
 }
 
@@ -84,6 +89,7 @@ pub enum Page {
     Clubs,
     Bookings,
     Job(u64),
+    About,
 }
 
 #[derive(Default)]
@@ -120,6 +126,14 @@ pub enum JobPhase {
     Waiting,
     RapidFire,
     Done,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum UpdateState {
+    Idle,
+    Installing(Update),
+    Ready(Update, Relaunch),
+    Failed(Update, String),
 }
 
 pub struct LogLine {
@@ -160,7 +174,11 @@ pub struct SignedIn {
 pub enum Message {
     Tick,
     Booted(Boot),
+    CheckForUpdate,
     UpdateChecked(Option<Update>),
+    UpdateInstalled(Update, Result<Relaunch, String>),
+    RestartToUpdate,
+    ShowAbout(bool),
     OpenUrl(String),
     DismissToast,
     ContinueAs(String),
@@ -350,6 +368,13 @@ async fn load_upcoming(client: ZdrofitClient) -> Result<Vec<MyActivity>, String>
     with_reauth(client, |c| async move { c.my_upcoming().await }).await
 }
 
+fn check_for_update() -> Task<Message> {
+    Task::perform(
+        async { updater::check(VERSION).await.ok().flatten() },
+        Message::UpdateChecked,
+    )
+}
+
 fn booking_task(job_id: u64, client: ZdrofitClient, plan: BookingPlan) -> Task<Message> {
     Task::run(
         iced::stream::channel(64, async move |mut output| {
@@ -377,7 +402,7 @@ impl App {
     fn boot() -> (Self, Task<Message>) {
         let store = AccountStore::default_location();
         let app = Self {
-            client: ZdrofitClient::new(BASE_URL),
+            client: ZdrofitClient::new(&zdrofit_core::dev::api_base_url()),
             store: store.clone(),
             accounts: Vec::new(),
             current: None,
@@ -397,14 +422,16 @@ impl App {
             jobs: Vec::new(),
             next_job_id: 1,
             toast: None,
-            update_available: None,
+            update: UpdateState::Idle,
+            about_open: false,
             now: Utc::now(),
         };
         let boot = Task::perform(blocking(move || boot_store(store)), Message::Booted);
-        let update = Task::perform(
-            async { updater::check(VERSION).await.ok().flatten() },
-            Message::UpdateChecked,
-        );
+        let update = if updater::auto_update_enabled() {
+            check_for_update()
+        } else {
+            Task::none()
+        };
         (app, Task::batch([boot, update]))
     }
 
@@ -420,7 +447,15 @@ impl App {
     }
 
     fn subscription(&self) -> Subscription<Message> {
-        time::every(std::time::Duration::from_secs(1)).map(|_| Message::Tick)
+        let tick = time::every(std::time::Duration::from_secs(1)).map(|_| Message::Tick);
+        if updater::auto_update_enabled() {
+            Subscription::batch([
+                tick,
+                time::every(UPDATE_INTERVAL).map(|_| Message::CheckForUpdate),
+            ])
+        } else {
+            tick
+        }
     }
 
     fn toast(&mut self, tone: Tone, text: impl Into<String>) {
@@ -469,7 +504,7 @@ impl App {
     }
 
     fn reset_session(&mut self) {
-        self.client = ZdrofitClient::new(BASE_URL);
+        self.client = ZdrofitClient::new(&zdrofit_core::dev::api_base_url());
         self.current = None;
         self.clubs.clear();
         self.club = None;
@@ -575,8 +610,60 @@ impl App {
                 }
                 Task::none()
             }
-            Message::UpdateChecked(update) => {
-                self.update_available = update;
+            Message::CheckForUpdate => match self.update {
+                UpdateState::Idle | UpdateState::Failed(..) => check_for_update(),
+                _ => Task::none(),
+            },
+            Message::UpdateChecked(None) => Task::none(),
+            Message::UpdateChecked(Some(update)) => {
+                if matches!(&self.update, UpdateState::Installing(u) | UpdateState::Ready(u, _) if u.version == update.version)
+                {
+                    return Task::none();
+                }
+                self.update = UpdateState::Installing(update.clone());
+                let target = update.clone();
+                Task::perform(
+                    async move {
+                        let package = updater::download(&target).await?;
+                        blocking(move || updater::install(&package)).await
+                    },
+                    move |result| Message::UpdateInstalled(update.clone(), result),
+                )
+            }
+            Message::UpdateInstalled(update, Ok(relaunch)) => {
+                self.toast(
+                    Tone::Success,
+                    format!(
+                        "Version {} is installed. Restart the app to start using it.",
+                        update.version.trim_start_matches('v')
+                    ),
+                );
+                self.update = UpdateState::Ready(update, relaunch);
+                Task::none()
+            }
+            Message::UpdateInstalled(update, Err(error)) => {
+                self.update = UpdateState::Failed(update, error);
+                Task::none()
+            }
+            Message::RestartToUpdate => {
+                let UpdateState::Ready(_, relaunch) = &self.update else {
+                    return Task::none();
+                };
+                match relaunch.spawn() {
+                    Ok(()) => iced::exit(),
+                    Err(err) => {
+                        self.toast(
+                            Tone::Error,
+                            format!(
+                                "Could not restart the app: {err}. Please open it again yourself."
+                            ),
+                        );
+                        Task::none()
+                    }
+                }
+            }
+            Message::ShowAbout(open) => {
+                self.about_open = open;
                 Task::none()
             }
             Message::OpenUrl(url) => {
@@ -917,8 +1004,7 @@ impl App {
                     BookingEvent::RapidFireStarted => {
                         job.phase = JobPhase::RapidFire;
                         Some((
-                            "Registration is open. Trying every 0.5 s for up to 3 minutes."
-                                .to_string(),
+                            "Registration is open. Trying to get you a spot…".to_string(),
                             Tone::Info,
                         ))
                     }
@@ -926,12 +1012,9 @@ impl App {
                         job.attempts = attempt;
                         Some((format!("Attempt {attempt}: {error}"), Tone::Error))
                     }
-                    BookingEvent::NewError { attempt, error } => {
+                    BookingEvent::NewError { attempt, .. } => {
                         job.attempts = job.attempts.max(attempt);
-                        Some((
-                            format!("New error at attempt {attempt}: {error}"),
-                            Tone::Warning,
-                        ))
+                        None
                     }
                 };
                 if let Some((text, tone)) = line {

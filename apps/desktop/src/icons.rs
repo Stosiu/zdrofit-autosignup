@@ -3,7 +3,6 @@ use iced::widget::{Svg, svg};
 
 use crate::theme;
 
-const LOGO: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0f2a18"/><rect x="6" y="11" width="4" height="10" rx="1.5" fill="#22d75b"/><rect x="22" y="11" width="4" height="10" rx="1.5" fill="#22d75b"/><rect x="9" y="13" width="3" height="6" rx="1" fill="#22d75b"/><rect x="20" y="13" width="3" height="6" rx="1" fill="#22d75b"/><rect x="12" y="14.5" width="8" height="3" rx="1" fill="#22d75b"/></svg>"##;
 const STAR: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2.5l2.94 5.96 6.56.95-4.75 4.63 1.12 6.54L12 17.5l-5.87 3.08 1.12-6.54L2.5 9.41l6.56-.95z" fill="#000"/></svg>"##;
 const STAR_OUTLINE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2.5l2.94 5.96 6.56.95-4.75 4.63 1.12 6.54L12 17.5l-5.87 3.08 1.12-6.54L2.5 9.41l6.56-.95z" fill="none" stroke="#000" stroke-width="1.8" stroke-linejoin="round"/></svg>"##;
 const BACK: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"##;
@@ -20,6 +19,9 @@ const SWAP: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 2
 const CLOSE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg>"##;
 const PLUS: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg>"##;
 const BOLT: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z" fill="none" stroke="#000" stroke-width="1.8" stroke-linejoin="round"/></svg>"##;
+
+const SHIELD: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 3l7 3v5.2c0 4.4-2.9 8.2-7 9.8-4.1-1.6-7-5.4-7-9.8V6z" fill="none" stroke="#000" stroke-width="1.8" stroke-linejoin="round"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>"##;
+const DOWNLOAD: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" fill="none" stroke="#000" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>"##;
 
 pub enum Icon {
     Star,
@@ -38,6 +40,8 @@ pub enum Icon {
     Close,
     Plus,
     Bolt,
+    Shield,
+    Download,
 }
 
 pub fn icon(icon: Icon, size: f32, color: Color) -> Svg<'static> {
@@ -58,6 +62,8 @@ pub fn icon(icon: Icon, size: f32, color: Color) -> Svg<'static> {
         Icon::Close => CLOSE,
         Icon::Plus => PLUS,
         Icon::Bolt => BOLT,
+        Icon::Shield => SHIELD,
+        Icon::Download => DOWNLOAD,
     };
     svg(svg::Handle::from_memory(source.as_bytes()))
         .width(size)
@@ -66,7 +72,9 @@ pub fn icon(icon: Icon, size: f32, color: Color) -> Svg<'static> {
 }
 
 pub fn logo(size: f32) -> Svg<'static> {
-    svg(svg::Handle::from_memory(LOGO.as_bytes()))
-        .width(size)
-        .height(size)
+    svg(svg::Handle::from_memory(
+        include_bytes!("../assets/icon/logo.svg").as_slice(),
+    ))
+    .width(size)
+    .height(size)
 }

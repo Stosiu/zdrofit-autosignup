@@ -2,6 +2,8 @@
 
 Desktop app for booking [Zdrofit](https://zdrofit.pl/) gym classes. Browse the weekly schedule, pick a class, and book it — or schedule an automatic booking that fires the moment registration opens.
 
+> **Unofficial tool, use at your own risk.** It is not made or endorsed by Zdrofit. Bookings it makes are real bookings on your account, and Zdrofit's cancellation and no-show rules apply. Your password stays on your computer; there are no analytics, no tracking and no logs. See [Disclaimer](#disclaimer).
+
 <p align="center">
   <img src=".github/demo.gif" alt="Demo" width="720" />
 </p>
@@ -50,7 +52,9 @@ Saved passwords need a Secret Service provider (GNOME Keyring or KWallet).
 
 ### Updating
 
-The app checks for a new version on startup and shows a download link when one is available.
+The app checks for a new version on startup and every 6 hours. It downloads and installs the update in the background (the download is checked against a SHA-256 sum from the release manifest) and then asks you to restart. If the automatic install fails, it links to the download page instead.
+
+On macOS every update is a new unsigned build, so the system asks once more for access to the saved passwords in the keychain. Click **Always Allow**.
 
 ## Privacy & Security
 
@@ -66,16 +70,22 @@ If you choose to remember an account, the password and session token are stored 
 
 Accounts saved by the old command-line version (`~/.zdrofit-accounts.json`) are imported on first launch. That old file is left in place; delete it once the import worked, as it holds passwords in plain text.
 
-No data is collected, no analytics, no telemetry. Nothing leaves your computer except requests to Zdrofit and the update check.
+No data is collected: no analytics, no telemetry, no logs. The app does not write log files, and the booking activity it shows lives in memory only. Nothing leaves your computer except requests to Zdrofit and the update check, which downloads a public version file and sends nothing about you.
 
 ## Development
 
-The app is written in Rust with [iced](https://iced.rs). It draws its own widgets with a bundled font, so it looks the same on macOS, Windows and Linux.
+The app is written in Rust with [iced](https://iced.rs). It draws its own widgets with a bundled font, so it looks the same on macOS, Windows and Linux. Run `make help` for all commands:
 
-```
-cargo run -p zdrofit-desktop     # run the app
-cargo test --workspace           # run tests
-```
+| Command | What it does |
+|---------|--------------|
+| `make dev` | Runs the app against a local mock of the Zdrofit API with a separate `dev` profile, so your real accounts and keychain entries are never touched. Any email and password log in. |
+| `make run` | Runs the app against the real Zdrofit API. |
+| `make screens` | Renders every screen with sample data to `target/screens/*.png` without opening a window. |
+| `make test`, `make lint`, `make fmt` | Tests, clippy and rustfmt. |
+| `make icons` | Regenerates the macOS, Windows and in-app icons from `apps/desktop/assets/icon/icon.svg`. Needs `resvg` (`cargo install resvg`) and ImageMagick. |
+| `make app` | Builds a release `Zdrofit.app` into `target/macos`. |
+
+Debug builds read three environment variables, which release builds ignore: `ZDROFIT_API_URL` (API base URL), `ZDROFIT_PROFILE` (separate keychain service and config folder) and `ZDROFIT_MANIFEST_URL` (update manifest, which also turns on auto-update in a debug build).
 
 ## Disclaimer
 

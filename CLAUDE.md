@@ -20,15 +20,20 @@ crates/zdrofit-core/      # no UI code
   src/schedule.rs         # flattening WeeklyClasses, Europe/Warsaw times, availability, countdown format
   src/session.rs          # JWT expiry and session state
   src/accounts.rs         # accounts.json metadata, keychain secrets, import of the old CLI file
-  src/updater.rs          # latest.json manifest check
+  src/updater.rs          # latest.json check, download with SHA-256 check, in-place install (.app swap or binary self-replace)
+  src/dev.rs              # debug-only env overrides (ZDROFIT_API_URL, ZDROFIT_PROFILE, ZDROFIT_MANIFEST_URL)
   tests/client.rs         # wiremock tests for client and booking
 apps/desktop/             # iced app, binary name `zdrofit`
   src/main.rs             # state, messages, update
   src/view.rs             # screens
   src/theme.rs            # palette and widget styles
   src/icons.rs            # inline SVG icons
-  assets/                 # fonts, window icon (raw RGBA), macOS .icns
-scripts/                  # macOS bundle Info.plist, Start Zdrofit.command, README.txt for the zip
+  src/screens.rs          # ignored test that renders every screen to target/screens with iced_test
+  build.rs                # embeds the Windows .ico
+  assets/icon/icon.svg    # source of every app icon (make icons)
+  assets/                 # fonts, window icon (raw RGBA), macOS .icns, Windows .ico
+dev/mock_server.py        # local mock of the Zdrofit API and update server for make dev
+scripts/                  # bundle-macos.sh, icons.sh, Info.plist, Start Zdrofit.command, README.txt for the zip
 website/                  # landing page
 ```
 
@@ -39,14 +44,21 @@ website/                  # landing page
 - Booking window opens 48 hours before the class start (`schedule::BOOKING_WINDOW`).
 - Waiting uses wall-clock checks in steps of at most 15 s, because a monotonic clock stops while the computer sleeps.
 - `Clubs/GetAvailableClassesClubs` and `WeeklyClasses` answer without a session, so session validity is checked with `POST Auth/Login/Identity` (401 when the token is invalid).
+- Auto-update runs only in release builds (or a debug build with `ZDROFIT_MANIFEST_URL`). It installs in the background and asks the user to restart; it never restarts on its own because scheduled bookings live in memory.
 - The app reads the keychain only when an account is opened; account cards use `session_expires_at` from accounts.json. Every new ad-hoc signed build makes macOS ask once for keychain access.
 
 ## Commands
 
-- `cargo run -p zdrofit-desktop` — run the app
-- `cargo test --workspace` — run all tests
-- `cargo clippy --workspace --all-targets -- -D warnings` — lint
-- `cargo fmt --all` — format
+Use the Makefile (`make help`):
+
+- `make dev` — run the app against `dev/mock_server.py` with the `dev` profile; never touches real accounts or keychain entries
+- `make run` — run against the real Zdrofit API
+- `make screens` — render every screen to `target/screens/*.png` headlessly; use this to check UI changes instead of driving a real window with the mouse
+- `make test`, `make lint`, `make fmt`
+- `make icons` — regenerate icons from `apps/desktop/assets/icon/icon.svg` (needs `resvg` and ImageMagick)
+- `make app` — release `Zdrofit.app` in `target/macos`
+
+When a UI change adds a screen or state, add it to `render_screens` in `apps/desktop/src/screens.rs`.
 
 ## Releasing
 

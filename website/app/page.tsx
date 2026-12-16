@@ -171,14 +171,20 @@ export default function Home() {
         <div className="mx-auto max-w-3xl">
           <SectionLabel>{t.privacy.label}</SectionLabel>
           <div className="border border-[var(--color-border)] bg-[var(--color-surface)] rounded-lg p-6 text-sm leading-relaxed text-[var(--color-text-muted)]">
-            <p className="mb-3">
-              {t.privacy.credentials}
-              <code className="text-[var(--color-text)] bg-[var(--color-surface-hover)] px-1.5 py-0.5 rounded text-xs">
-                {t.privacy.credentialsPath}
-              </code>
-              {t.privacy.credentialsSuffix}
-            </p>
-            <p>{t.privacy.audit}</p>
+            <ul className="space-y-2 mb-6">
+              {t.privacy.points.map((point, i) => (
+                <li key={i} className="flex gap-2">
+                  <span className="text-[var(--color-accent)]">&#10003;</span>
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mb-2 font-semibold text-[var(--color-text)]">{t.privacy.riskHeading}</p>
+            {t.privacy.risk.map((line, i) => (
+              <p key={i} className="mb-2 last:mb-0">
+                {line}
+              </p>
+            ))}
           </div>
         </div>
       </section>

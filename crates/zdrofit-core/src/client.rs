@@ -299,7 +299,7 @@ impl ZdrofitClient {
         if !status.is_success() || !errors.is_empty() {
             let joined = errors
                 .iter()
-                .map(|e| format!("{}: {}", e.code, e.message))
+                .map(|e| e.message.clone())
                 .collect::<Vec<_>>()
                 .join(", ");
             let message = parsed

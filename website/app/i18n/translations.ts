@@ -47,10 +47,9 @@ type Translations = {
   };
   privacy: {
     label: string;
-    credentials: string;
-    credentialsPath: string;
-    credentialsSuffix: string;
-    audit: string;
+    points: string[];
+    riskHeading: string;
+    risk: string[];
   };
   changelog: {
     label: string;
@@ -251,11 +250,17 @@ export const translations = {
     },
     privacy: {
       label: 'Privacy',
-      credentials:
-        'Your credentials are sent directly to the Zdrofit API over HTTPS. Nothing passes through any third-party server. Saved accounts are stored locally in ',
-      credentialsPath: '~/.zdrofit-accounts.json',
-      credentialsSuffix: ' on your machine.',
-      audit: 'The source code is available for audit upon request.',
+      points: [
+        'Your password and session stay on your computer, in the system keychain (macOS Keychain, Windows Credential Manager, Secret Service on Linux).',
+        'The app talks directly to Zdrofit over HTTPS. There is no server of ours in between.',
+        'No accounts, no analytics, no tracking and no logs. We do not collect or keep anything about you.',
+        'Update checks download a public version file and send nothing about you.',
+      ],
+      riskHeading: 'Use at your own risk',
+      risk: [
+        'Zdrofit Auto is a free, unofficial tool. It is not made, endorsed or supported by Zdrofit, Benefit Systems or PerfectGym.',
+        'Bookings it makes are real bookings on your account, and Zdrofit\u2019s rules on cancellations, no-shows and fees apply to them. The app is provided as is, without any warranty.',
+      ],
     },
     footer: {
       madeBy: 'stosiu.dev',
@@ -450,11 +455,17 @@ export const translations = {
     },
     privacy: {
       label: 'Prywatno\u015b\u0107',
-      credentials:
-        'Twoje dane logowania s\u0105 wysy\u0142ane bezpo\u015brednio do API Zdrofit przez HTTPS. Nic nie przechodzi przez \u017cadne serwery po\u015brednie. Zapisane konta s\u0105 przechowywane lokalnie w ',
-      credentialsPath: '~/.zdrofit-accounts.json',
-      credentialsSuffix: ' na Twoim komputerze.',
-      audit: 'Kod \u017ar\u00f3d\u0142owy jest dost\u0119pny do audytu na \u017c\u0105danie.',
+      points: [
+        'Twoje has\u0142o i sesja zostaj\u0105 na Twoim komputerze, w systemowym p\u0119ku kluczy (P\u0119k kluczy macOS, Mened\u017cer po\u015bwiadcze\u0144 Windows, Secret Service na Linuksie).',
+        'Aplikacja \u0142\u0105czy si\u0119 bezpo\u015brednio z Zdrofit przez HTTPS. Nie ma po drodze \u017cadnego naszego serwera.',
+        'Bez kont, bez analityki, bez \u015bledzenia i bez log\u00f3w. Nie zbieramy i nie przechowujemy \u017cadnych danych o Tobie.',
+        'Sprawdzanie aktualizacji pobiera publiczny plik z numerem wersji i nie wysy\u0142a nic o Tobie.',
+      ],
+      riskHeading: 'U\u017cywasz na w\u0142asn\u0105 odpowiedzialno\u015b\u0107',
+      risk: [
+        'Zdrofit Auto to darmowe, nieoficjalne narz\u0119dzie. Nie jest tworzone, wspierane ani zatwierdzone przez Zdrofit, Benefit Systems ani PerfectGym.',
+        'Rezerwacje robione przez aplikacj\u0119 s\u0105 prawdziwymi rezerwacjami na Twoim koncie i obowi\u0105zuj\u0105 je zasady Zdrofit dotycz\u0105ce odwo\u0142a\u0144, nieobecno\u015bci i op\u0142at. Aplikacja jest udost\u0119pniana \u201ejak jest\u201d, bez \u017cadnej gwarancji.',
+      ],
     },
     footer: {
       madeBy: 'stosiu.dev',

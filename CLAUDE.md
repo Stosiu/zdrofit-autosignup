@@ -35,7 +35,7 @@ apps/desktop/             # iced app, binary name `zdrofit`
   assets/icon/icon.svg    # source of every app icon (make icons)
   assets/                 # fonts, window icon (raw RGBA), macOS .icns, Windows .ico
 dev/mock_server.py        # local mock of the Zdrofit API and update server for make dev
-scripts/                  # bundle-macos.sh, icons.sh, Info.plist, Start Zdrofit.command, README.txt for the zip
+scripts/                  # bundle-macos.sh, icons.sh, Info.plist; Start Zdrofit.command and README.txt go into the zip only when the build is not signed
 website/                  # landing page
 ```
 
@@ -69,11 +69,11 @@ When a UI change adds a screen or state, add it to `render_screens` in `apps/des
 
 1. Bump `version` in `[workspace.package]` in `Cargo.toml` and commit to `main` (the website reads its version from there too)
 2. Tag: `git tag v<version>` and push the tag
-3. `.github/workflows/release.yml` builds macOS arm64 (`Zdrofit.app` plus a bare `zdrofit-mac` binary, ad-hoc signed), Windows x64 and Linux x64, publishes a GitHub Release with `SHA256SUMS.txt`, uploads to BunnyCDN and rewrites `latest.json`
+3. `.github/workflows/release.yml` builds macOS arm64 (`Zdrofit.app`), Windows x64 and Linux x64, publishes a GitHub Release with `SHA256SUMS.txt`, uploads to BunnyCDN and rewrites `latest.json`
 
-The same workflow also builds (without publishing) on every push to `main`, so a tag build starts from a warm Rust cache.
+The same workflow also builds (without publishing) on every push to `main` that touches Rust code or the workflow, so a tag build starts from a warm Rust cache. Release builds use no LTO: a larger binary in exchange for builds that reuse the cache.
 
-The bare `zdrofit-mac` in the macOS zip exists so the old TypeScript CLI (≤ 1.9.8) can update itself: its updater unzips the archive and replaces itself with `zdrofit-mac`.
+The macOS app is signed with Developer ID and notarized when the `APPLE_CERTIFICATE` secret is set (with `APPLE_CERTIFICATE_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`); without it the build is ad-hoc signed and the zip carries `Start Zdrofit.command` and `README.txt`.
 
 ## Conventions
 

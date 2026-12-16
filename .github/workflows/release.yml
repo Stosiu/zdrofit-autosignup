@@ -5,6 +5,13 @@ on:
     branches: [main]
     tags:
       - 'v*'
+    paths:
+      - 'apps/**'
+      - 'crates/**'
+      - 'scripts/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/release.yml'
   workflow_dispatch:
 
 concurrency:
@@ -20,6 +27,8 @@ env:
 jobs:
   macos:
     runs-on: macos-latest
+    env:
+      SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -32,13 +41,45 @@ jobs:
       - name: Build
         run: cargo build --release --locked --target aarch64-apple-darwin -p zdrofit-desktop
 
-      - name: Bundle and sign
+      - name: Bundle
+        run: scripts/bundle-macos.sh target/aarch64-apple-darwin/release/zdrofit "$VERSION" dist/mac
+
+      - name: Sign and notarize
+        if: env.SIGNED == 'true'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
-          scripts/bundle-macos.sh target/aarch64-apple-darwin/release/zdrofit "$VERSION" dist/mac
-          cp target/aarch64-apple-darwin/release/zdrofit dist/mac/zdrofit-mac
-          codesign --force --sign - dist/mac/zdrofit-mac
-          cp "scripts/Start Zdrofit.command" scripts/README.txt dist/mac/
-          cd dist/mac && zip -qry "../zdrofit-mac-${VERSION}.zip" Zdrofit.app zdrofit-mac "Start Zdrofit.command" README.txt
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(openssl rand -hex 16)
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          printf '%s' "$APPLE_API_KEY" > "$RUNNER_TEMP/api-key.p8"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$APPLE_CERTIFICATE_PASSWORD" -f pkcs12 -k "$keychain" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain"
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk '/Developer ID Application/ { print $2; exit }')
+          codesign --force --options runtime --timestamp --sign "$identity" dist/mac/Zdrofit.app
+          codesign --verify --strict --verbose=2 dist/mac/Zdrofit.app
+          ditto -c -k --keepParent dist/mac/Zdrofit.app "$RUNNER_TEMP/notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --key "$RUNNER_TEMP/api-key.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" --wait
+          xcrun stapler staple dist/mac/Zdrofit.app
+          spctl --assess --type execute --verbose dist/mac/Zdrofit.app
+
+      - name: Package
+        run: |
+          cd dist/mac
+          if [ "$SIGNED" = true ]; then
+            zip -qry "../zdrofit-mac-${VERSION}.zip" Zdrofit.app
+          else
+            cp "../../scripts/Start Zdrofit.command" ../../scripts/README.txt .
+            zip -qry "../zdrofit-mac-${VERSION}.zip" Zdrofit.app "Start Zdrofit.command" README.txt
+          fi
 
       - uses: actions/upload-artifact@v7
         if: startsWith(github.ref, 'refs/tags/')

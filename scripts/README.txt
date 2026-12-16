@@ -25,6 +25,3 @@ macOS you trust this app.
 
 Updates install automatically. After each update macOS asks once
 more for access to the saved passwords: click "Always Allow".
-
-zdrofit-mac is the same app as a single file. It is only there so
-that older versions of the command-line tool can update themselves.

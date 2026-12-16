@@ -125,6 +125,7 @@ pub fn install(package: &[u8]) -> Result<Relaunch, String> {
     install_at(&exe, package)
 }
 
+#[cfg(not(target_os = "macos"))]
 fn replace_binary(exe: &Path, binary: &[u8]) -> Result<Relaunch, String> {
     let staged = exe.with_file_name(".zdrofit-update");
     std::fs::write(&staged, binary).map_err(|e| format!("Could not write the update: {e}"))?;
@@ -153,19 +154,13 @@ fn app_bundle(exe: &Path) -> Option<PathBuf> {
 
 #[cfg(target_os = "macos")]
 pub fn install_at(exe: &Path, package: &[u8]) -> Result<Relaunch, String> {
-    use std::io::{Cursor, Read};
+    use std::io::Cursor;
 
     let mut archive = zip::ZipArchive::new(Cursor::new(package))
         .map_err(|e| format!("The update is not a valid archive: {e}"))?;
-    let Some(bundle) = app_bundle(exe) else {
-        let mut binary = Vec::new();
-        archive
-            .by_name("zdrofit-mac")
-            .map_err(|e| format!("The update has no app binary: {e}"))?
-            .read_to_end(&mut binary)
-            .map_err(|e| format!("Could not unpack the update: {e}"))?;
-        return replace_binary(exe, &binary);
-    };
+    let bundle = app_bundle(exe).ok_or(
+        "This copy is not inside Zdrofit.app. Download the new version from zdrofit.stosiu.dev.",
+    )?;
     let parent = bundle.parent().ok_or("The app has no parent folder")?;
     let staging = parent.join(".zdrofit-update");
     let previous = parent.join(".zdrofit-previous.app");
@@ -258,8 +253,6 @@ mod tests {
             .start_file("Zdrofit.app/Contents/MacOS/zdrofit", options)
             .unwrap();
         writer.write_all(b"new").unwrap();
-        writer.start_file("zdrofit-mac", options).unwrap();
-        writer.write_all(b"bare").unwrap();
         let package = writer.finish().unwrap().into_inner();
 
         let relaunch = install_at(&bundle.join("Contents/MacOS/zdrofit"), &package).unwrap();

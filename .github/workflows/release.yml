@@ -26,6 +26,8 @@ jobs:
         with:
           targets: aarch64-apple-darwin
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
       - name: Build
         run: cargo build --release --locked --target aarch64-apple-darwin -p zdrofit-desktop
@@ -50,6 +52,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
       - name: Build
         run: cargo build --release --locked -p zdrofit-desktop
@@ -70,6 +74,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
       - name: Build
         run: cargo build --release --locked -p zdrofit-desktop

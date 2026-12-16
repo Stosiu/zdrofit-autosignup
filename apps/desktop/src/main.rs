@@ -22,6 +22,20 @@ use zdrofit_core::types::{Club, MyActivity};
 use zdrofit_core::updater::{self, Relaunch, Update};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+const BUILD_DATE: &str = env!("ZDROFIT_BUILD_DATE");
+const COMMIT: &str = env!("ZDROFIT_COMMIT");
+
+pub fn version_label() -> String {
+    std::iter::once(format!("v{VERSION}"))
+        .chain(
+            [BUILD_DATE, COMMIT]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .map(String::from),
+        )
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
 const SCHEDULE_DAYS: u8 = 7;
 const TOAST_DURATION: TimeDelta = TimeDelta::seconds(6);
 const UPDATE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);

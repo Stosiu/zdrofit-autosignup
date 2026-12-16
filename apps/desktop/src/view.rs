@@ -15,7 +15,9 @@ use crate::theme::{
     self, ACCENT, BORDER, DANGER, FAINT, INFO, INTER_BOLD, INTER_SEMIBOLD, MUTED, TEXT, VIOLET,
     WARNING,
 };
-use crate::{App, Job, JobPhase, LoginForm, Message, Page, Screen, Tone, UpdateState, VERSION};
+use crate::{
+    App, Job, JobPhase, LoginForm, Message, Page, Screen, Tone, UpdateState, VERSION, version_label,
+};
 
 const SIDEBAR_WIDTH: f32 = 248.0;
 
@@ -373,7 +375,7 @@ fn sidebar(app: &App) -> Element<'_, Message> {
     }
 
     items = items.push(
-        container(text(format!("v{VERSION}")).size(11).color(FAINT))
+        container(text(version_label()).size(11).color(FAINT))
             .center_x(Length::Fill)
             .padding(Padding {
                 top: 8.0,
@@ -1773,7 +1775,7 @@ fn about_cards(app: &App) -> Element<'_, Message> {
             row![
                 icons::logo(40.0),
                 column![
-                    text(format!("Zdrofit Auto {VERSION}")).size(15).font(INTER_SEMIBOLD),
+                    text(format!("Zdrofit Auto {}", version_label())).size(15).font(INTER_SEMIBOLD),
                     muted(status).size(12),
                 ]
                 .spacing(3)

@@ -22,6 +22,7 @@ function getVersion(): string {
 
 const nextConfig: NextConfig = {
   output: 'export',
+  trailingSlash: true,
   outputFileTracingRoot: import.meta.dirname,
   env: {
     NEXT_PUBLIC_VERSION: getVersion(),

@@ -1,54 +1,46 @@
-import pkg from '../../package.json' with { type: 'json' };
+import { DOWNLOADS, REPO_URL, SITE_URL, VERSION } from '../content';
 
 export const dynamic = 'force-static';
 
 export function GET() {
-  const content = `# zdrofit-autosignup
+  const body = `# Zdrofit Auto
 
-> Automated class booking CLI for Zdrofit gyms
+> A free desktop app that books Zdrofit gym classes the second registration opens.
 
 ## Overview
 
-zdrofit-autosignup is a command-line tool that automates booking gym classes at Zdrofit fitness clubs in Poland. It monitors the 48-hour booking window and reserves your spot the instant registration opens.
+Zdrofit Auto is an unofficial desktop app for members of Zdrofit fitness clubs in Poland. Zdrofit opens registration for a class 48 hours before it starts. You pick a class in the app; it waits for that moment, renews your session a minute before, then requests a spot every 500 ms for up to 3 minutes.
 
 ## Version
 
-${pkg.version}
+${VERSION}
 
 ## Platforms
 
-- macOS (arm64)
+- macOS (Apple Silicon)
 - Windows (x64)
+- Linux (x64)
 
-## Key Features
+## Features
 
-- Countdown timer that calculates the exact 48-hour booking window
-- Instant booking the millisecond the window opens
-- Interactive class search with date navigation and filtering
-- Multi-account support with saved credentials
-- Favorite clubs that persist across sessions
-- Auto-update on startup
-- Single compiled binary — no installation required
-
-## How It Works
-
-1. Authenticate — log in with Zdrofit credentials or pick a saved account
-2. Pick a club — browse available clubs, star favorites
-3. Search for classes — navigate by date, filter by name, see availability
-4. Book — select a class, the app waits for the booking window and reserves your spot
+- Club schedule by day, with free spots and booking status
+- Book now, or schedule a booking for when registration opens; several can wait at once
+- My bookings: booked classes, waitlist places and scheduled bookings
+- Several Zdrofit accounts, favourite clubs
+- In-app updates checked against a SHA-256 sum
 
 ## Privacy
 
-Credentials are sent directly to the Zdrofit API over HTTPS. No third-party servers involved. Saved accounts stored locally in ~/.zdrofit-accounts.json.
+Passwords and sessions are stored in the system keychain. The app talks only to Zdrofit over HTTPS. No server of ours, no analytics, no tracking, no logs. Use at your own risk: the app is not made or endorsed by Zdrofit.
 
 ## Links
 
-- Website: https://zdrofit.stosiu.dev
-- Download macOS: https://cdn.stosiu.dev/zdrofit-autosignup/v${pkg.version}/zdrofit-mac-v${pkg.version}.zip
-- Download Windows: https://cdn.stosiu.dev/zdrofit-autosignup/v${pkg.version}/zdrofit-v${pkg.version}.exe
+- Website: ${SITE_URL}
+- Source code: ${REPO_URL}
+- Download macOS: ${DOWNLOADS.mac}
+- Download Windows: ${DOWNLOADS.windows}
+- Download Linux: ${DOWNLOADS.linux}
 `;
 
-  return new Response(content, {
-    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-  });
+  return new Response(body, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 }

@@ -1,0 +1,47 @@
+:root {
+  --p-bg: #efe9e0; --p-surface: #e2d9cb; --p-ink: #22261f; --p-muted: #5a5c53;
+  --p-accent: #2e5b44; --p-accent-ink: #ffffff; --p-action: #2e5b44; --p-action-ink: #ffffff;
+  --p-inv-bg: #22261f; --p-inv-surface: #2e322a; --p-inv-ink: #efe9e0; --p-inv-muted: #a19e96;
+  --p-inv-accent: #efe9e0; --p-inv-accent-ink: #22261f; --p-inv-action: #efe9e0; --p-inv-action-ink: #22261f;
+  --font-display: "Schibsted Grotesk", system-ui, sans-serif;
+  --font-text: "Schibsted Grotesk", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 400;
+  --display-tracking: -0.035em;
+  --display-tracking-xl: -0.042em;
+  --ly-scale: 0.98;
+}
+
+.nav__icon { width: 28px; height: 28px; flex: none; }
+
+.shot { display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; background: #0c0c0e;
+  border: 1px solid rgb(34 38 31 / 0.35); box-shadow: 0 32px 64px -32px rgb(34 38 31 / 0.55); }
+.shot__bar { display: flex; align-items: center; gap: 8px; flex: none; height: 30px; padding: 0 14px;
+  background: #17171a; border-bottom: 1px solid #26262b; color: #8b8b93; font-size: 13px; }
+.shot__bar i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; }
+.shot__bar i:nth-child(2) { background: #febc2e; }
+.shot__bar i:nth-child(3) { background: #28c840; }
+.shot__view { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.shot__view img { display: block; width: 100%; height: auto; }
+
+.app-shot { margin-top: var(--s-7); }
+.app-shot .shot__view::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px;
+  background: linear-gradient(transparent, #0c0c0e); pointer-events: none; }
+
+.facts { margin: 0; padding: 0; list-style: none; }
+.facts li { padding-block: var(--s-3); border-bottom: 1px solid var(--line); }
+
+
+.close__word { font-size: clamp(64px, 17.4vw, 252px); line-height: 1.02; }
+
+.hero--centred .hero__lead { color: var(--ink); }
+
+.faq-shot { margin-top: var(--s-6); }
+
+@media (max-width: 639px) {
+  .shot__bar { height: 24px; }
+  .close__word { font-size: 17.5vw; }
+}
+
+#features .panel { --p-h: 380px; flex: none; height: var(--p-h); }
+@media (max-width: 639px) { #features .panel { --p-h: 180px; } }
